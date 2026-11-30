@@ -183,6 +183,24 @@ def boards_for(codes):
     return {c: d["stocks"].get(c, []) for c in codes}
 
 
+def candidates(members, bmap, min_cover=2):
+    """按贴合度排序的板块候选（用于同一页避免重名）"""
+    cnt, meta = {}, {}
+    for c in members:
+        for b in bmap.get(c, []):
+            cnt[b["code"]] = cnt.get(b["code"], 0) + 1
+            meta[b["code"]] = b
+    out = []
+    for code, n in cnt.items():
+        if n < min_cover:
+            continue
+        info = meta[code]
+        score = n * (1.0 if info["cls"] == "concept" else 0.85)
+        out.append((score, info["name"]))
+    out.sort(key=lambda x: -x[0])
+    return [name for _, name in out]
+
+
 def label(members, bmap, min_cover=2):
     """给一组股票找最贴切的板块：出现最多，概念优先于行业"""
     cnt, meta = {}, {}

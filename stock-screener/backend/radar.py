@@ -301,8 +301,8 @@ def _f(x, d=2):
 
 def build_row(m, st, sc, caps, f, sector=None):
     top2 = sorted(st["members"], key=lambda c: -f.at[c, "pct"])[:2]
-    label = (f"{sector['name']} · {st['n']}只" if sector
-             else "、".join(m.name(c) for c in top2) + f" 等{st['n']}只")
+    fallback = "、".join(m.name(c) for c in top2) + f" 等{st['n']}只"
+    label = f"{sector['name']} · {st['n']}只" if sector else fallback
     big = sc["_big"][:2]
     mid_txt = ("、".join(f"{m.name(c)}({caps[c]:.0f}亿)" for c in big) if caps
                else "、".join(f"{m.name(c)}({f.at[c, 'amount']:.0f}亿额)" for c in big))
@@ -337,6 +337,7 @@ def build_row(m, st, sc, caps, f, sector=None):
         "mid": mid_txt or "无",
         "old": (f"{m.name(sc['_old'])}({sc['_old_pct']:.1f}%)" if sc["_old"] else "无"),
         "sector": sector["name"] if sector else None,
+        "fallback": fallback,
         "parts": parts,
         "members": members,
     }
@@ -397,6 +398,17 @@ def scan(db_path, asof=None, msg="B", corr=0.55, min_pct=5.0,
         sec = sectors.label(members, bmap) if bmap else None
         rows.append(build_row(m, st, score_theme(st, f, msg, caps), caps, f, sec))
     rows.sort(key=lambda r: -r["score"])
+    # 同一页里板块名不重复：按分数先后各取最贴切、且没被用过的板块
+    if bmap:
+        used = set()
+        for r in rows:
+            names = sectors.candidates([x["code"] for x in r["members"]], bmap)
+            picked = next((n for n in names if n not in used), None)
+            if picked:
+                used.add(picked)
+                r["theme"], r["sector"] = f"{picked} · {r['n']}只", picked
+            else:
+                r["theme"], r["sector"] = r["fallback"], None
     return {"date": str(m.dates[i].date()), "msg": str(msg).upper(),
             "rows": rows[:top], "themes": len(rows), "quotes": bool(caps)}
 
@@ -439,6 +451,16 @@ def verify(db_path, msg="B", corr=0.55, min_pct=5.0, min_members=3,
         row["verify"] = {"premium": _f(prem, 1), "keep": _f(keep * 100, 0), "mid_ok": bool(mid_ok)}
         rows.append(row)
     rows.sort(key=lambda r: (-r["score"], -r.get("pass", 0)))
+    if bmap:
+        used = set()
+        for r in rows:
+            names = sectors.candidates([x["code"] for x in r["members"]], bmap)
+            picked = next((n for n in names if n not in used), None)
+            if picked:
+                used.add(picked)
+                r["theme"], r["sector"] = f"{picked} · {r['n']}只", picked
+            else:
+                r["theme"], r["sector"] = r["fallback"], None
     return {"date": str(m.dates[i].date()), "prev_date": str(m.dates[i - 1].date()),
             "msg": str(msg).upper(), "rows": rows[:top], "themes": len(rows),
             "quotes": bool(caps)}
