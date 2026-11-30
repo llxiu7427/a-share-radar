@@ -228,6 +228,11 @@ footer { max-width: 1220px; margin: 14px auto 0; padding: 0 22px; color: var(--m
     <div class="card">
       <h2>次日验证</h2>
       <div class="hint" style="margin-bottom:8px">用最新一天验证前一日的候选：竞价溢价、首板留存、中军负反馈 → 验证 x/3 决定仓位。</div>
+      <div style="margin-bottom:10px">
+        <button id="btnLive" class="btn primary" style="padding:7px 14px;border-radius:10px;border:none;background:#7c3aed;color:#fff;cursor:pointer;font-size:13px">⚡ 实时验证（交易日 9:26 后点）</button>
+        <span class="hint" id="liveHint">用腾讯实时行情算今天的竞价/留存/中军，不用等晚上构建</span>
+      </div>
+      <div id="liveBox" class="hidden"></div>
       <div class="tw"><table id="verifyTable">
         <thead><tr><th>#</th><th>昨日题材</th><th>昨日分</th><th>评级</th><th>竞价%</th>
           <th>留存%</th><th>中军</th><th>验证</th></tr></thead>
@@ -405,6 +410,78 @@ function renderFb(fb){
   });
 }
 
+/* ---------------- 实时验证（浏览器直接拉腾讯行情） ---------------- */
+const symOf=(c)=>c.startsWith("6")?"sh"+c:(c.startsWith("8")||c.startsWith("4")||c.startsWith("92"))?"bj"+c:"sz"+c;
+
+function loadQuotes(codes){
+  const syms=[...new Set(codes.map(symOf))];
+  const chunks=[];
+  for(let i=0;i<syms.length;i+=120) chunks.push(syms.slice(i,i+120));
+  return Promise.all(chunks.map(ch=>new Promise(res=>{
+    const sc=document.createElement("script");
+    sc.src="https://qt.gtimg.cn/q="+ch.join(",");
+    sc.charset="gbk";
+    sc.onload=res; sc.onerror=res;
+    document.head.appendChild(sc);
+  }))).then(()=>{
+    const out={};
+    for(const c of codes){
+      const raw=window["v_"+symOf(c)];
+      if(!raw) continue;
+      const f=raw.split("~");
+      out[c]={price:+f[3], prev:+f[4], open:+f[5], chg:+f[32]};
+    }
+    return out;
+  });
+}
+
+function liveVerify(){
+  const box=document.getElementById("liveBox");
+  const btn=document.getElementById("btnLive");
+  btn.disabled=true; btn.textContent="拉行情中…";
+  const rows=(DATA&&DATA.scan&&DATA.scan.rows)||[];
+  const codes=[];
+  rows.slice(0,10).forEach(r=>(r.members||[]).forEach(m=>codes.push(m.code)));
+  loadQuotes(codes).then(q=>{
+    btn.disabled=false; btn.textContent="⚡ 实时验证";
+    const res=[];
+    rows.slice(0,10).forEach(r=>{
+      const ms=r.members||[];
+      if(!ms.length) return;
+      const space=[...ms].sort((a,b)=>(b.streak-a.streak)||(b.pct-a.pct))[0];
+      const sb=q[space.code];
+      const prem=sb&&sb.prev>0&&sb.open>0?(sb.open/sb.prev-1)*100:null;
+      const firsts=ms.filter(m=>m.first||m.limit);
+      const keep=firsts.length?firsts.filter(m=>q[m.code]&&q[m.code].price>q[m.code].prev).length/firsts.length*100:null;
+      const bigs=ms.filter(m=>(m.cap||0)>=100);
+      const mid=bigs.sort((a,b)=>(b.cap||0)-(a.cap||0))[0];
+      const midChg=mid&&q[mid.code]?q[mid.code].chg:null;
+      const pass=(prem!==null&&prem>=3?1:0)+(keep!==null&&keep>=40?1:0)+(midChg!==null&&midChg>=0?1:0);
+      res.push({theme:r.theme,score:r.score,space,prem,keep,mid,midChg,pass});
+    });
+    res.sort((a,b)=>b.pass-a.pass||b.score-a.score);
+    const ok=res.filter(x=>x.pass>=3&&x.score>=50);
+    const f=(v,d=1)=>v===null?"—":v.toFixed(d);
+    box.classList.remove("hidden");
+    box.innerHTML=`<div class="verdict" style="margin-bottom:10px"><b>实时结论：</b>
+      ${ok.length?`<span class="act">${ok.map(x=>x.theme.split(" · ")[0]).join("、")} 验证 3/3 → 可上仓位 6~8 成</span>`
+                 :`没有题材达到 3/3 —— 今天按 2/3 试仓或空仓`}
+      <div class="sub">数据：腾讯实时行情 ｜ 开盘价≈竞价成交价，9:26 后最准</div></div>
+      <div class="tw"><table><thead><tr><th>题材</th><th>空间龙</th><th>竞价%</th><th>首板留存%</th><th>中军</th><th>中军涨跌%</th><th>验证</th></tr></thead><tbody>
+      ${res.map(x=>`<tr><td>${x.theme}</td><td>${x.space.name} ${x.space.code}</td>
+        <td class="${(x.prem??0)>=0?"up":"down"}">${f(x.prem)}</td>
+        <td>${f(x.keep,0)}</td>
+        <td>${x.mid?x.mid.name+" "+x.mid.code:"—"}</td>
+        <td class="${(x.midChg??0)>=0?"up":"down"}">${f(x.midChg)}</td>
+        <td><b>${x.pass}/3</b></td></tr>`).join("")}
+      </tbody></table></div>`;
+  }).catch(e=>{
+    btn.disabled=false; btn.textContent="⚡ 实时验证";
+    box.classList.remove("hidden");
+    box.innerHTML=`<div class="verdict err">实时行情拉取失败：${e.message}（可能是网络或行情源限制）</div>`;
+  });
+}
+
 function renderPurple(pp){
   const g=pp.gate;
   const gtxt=g?(g.on?"闸门打开":"闸门关闭"):"指数数据未取到";
@@ -426,7 +503,11 @@ function renderPurple(pp){
   });
 }
 
+let DATA=null;
+document.getElementById("btnLive").addEventListener("click",liveVerify);
+
 fetch("data/latest.json").then(r=>r.json()).then(d=>{
+  DATA=d;
   $("meta").textContent=`交易日 ${d.trade_date} · 消息级别 ${d.msg} · 生成于 ${d.generated_at}`;
   $("foot").textContent=`生成时间：${d.generated_at} ｜ 每个工作日 17:00 自动重建`;
   renderScan(d);
@@ -434,6 +515,7 @@ fetch("data/latest.json").then(r=>r.json()).then(d=>{
   renderMainBoard(d.scan.rows);
   renderFb(d.first_board);
   renderPurple(d.purple);
+  if(new URLSearchParams(location.search).get("live")==="1") setTimeout(liveVerify,200);
 }).catch(e=>{
   $("meta").innerHTML=`<span class="err">数据加载失败：${e.message}</span>`;
 });
