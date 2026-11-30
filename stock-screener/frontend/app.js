@@ -153,7 +153,7 @@ function renderRadarDetail(r, isVerify) {
     if (m.cap !== null && m.cap >= 100) tags.push(`中军${m.cap.toFixed(0)}亿`);
     const cls = m.limit ? "limit" : (m.cap !== null && m.cap >= 100 ? "mid" : "");
     return `<span class="mchip ${cls}">${m.name} ${m.pct >= 0 ? "+" : ""}${fmt(m.pct, 1)}%${tags.length ? " · " + tags.join("·") : ""}</span>`;
-  }).join("");
+  }).join("") + ((r.members || []).length > 20 ? `<span class="mchip">… 等 ${r.members.length} 只</span>` : "");
   $("rdDetail").innerHTML = `<div class="detail">
       <b style="color:#dbe4f5">${r.theme}</b> ｜ 空间龙 ${r.space} ｜ ${partTxt}
       <div class="mchips">${chips}</div></div>`;

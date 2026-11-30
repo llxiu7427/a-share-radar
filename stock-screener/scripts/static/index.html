@@ -124,13 +124,14 @@ if(q.get("tab")==="purple"){document.querySelectorAll(".tab").forEach(x=>x.class
   $("paneDragon").classList.add("hidden");$("panePurple").classList.remove("hidden");}
 
 function membersHtml(r){
-  return (r.members||[]).map(m=>{
+  const list=(r.members||[]).slice(0,20);
+  return list.map(m=>{
     const tag=m.streak>1?`${m.streak}连板`:(m.limit?"涨停":(m.first?"首板":""));
     const mid=(m.cap!==null&&m.cap>=100)?`中军${m.cap.toFixed(0)}亿`:"";
     const cls=m.limit?"limit":(m.cap!==null&&m.cap>=100?"mid":"");
     const tail=[tag,mid].filter(Boolean).join("·");
     return `<span class="mchip ${cls}">${m.name} ${m.pct>=0?"+":""}${fmt(m.pct,1)}%${tail?" · "+tail:""}</span>`;
-  }).join("");
+  }).join("")+((r.members||[]).length>20?`<span class="mchip">… 等 ${r.members.length} 只</span>`:"");
 }
 function partsText(r,isVerify){
   const p=r.parts||{};

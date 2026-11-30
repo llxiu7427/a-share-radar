@@ -117,7 +117,7 @@ class Market:
 
     # ---------------- 主题聚类（同涨同跌 → 同题材）
 
-    def cluster(self, i, min_pct=5.0, corr_thr=0.65, min_members=3, window=60):
+    def cluster(self, i, min_pct=5.0, corr_thr=0.65, min_members=3, window=60, max_size=40):
         f = self.features(i)
         pool = [c for c in self._liquid(i) if f.at[c, "pct"] >= min_pct]
         if len(pool) < min_members:
@@ -144,6 +144,8 @@ class Market:
                 tr = [C[pos[other], pos[m]] for m in grp]
                 if np.mean(tr) >= corr_thr and min(tr) >= corr_thr - 0.1:
                     grp.append(other)
+                    if len(grp) >= max_size:   # 普涨日防止把半个市场并成一个"题材"
+                        break
             assigned |= set(grp)
             if len(grp) >= min_members:
                 clusters.append(grp)
