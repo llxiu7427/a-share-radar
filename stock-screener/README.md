@@ -26,6 +26,7 @@ python3 -m venv .venv && .venv/bin/pip install -r requirements.txt
 | `backend/radar.py` | 见龙在田：相关性聚类成题材、五步评分、次日验证 |
 | `backend/purple.py` | 紫气东来：日线转周线、一票一策计算、大盘闸 |
 | `backend/pools.py` | 首板池（今日首板按成交额排序） |
+| `backend/sectors.py` | 股票→东财板块映射（本地抓、`sectors_snapshot.json` 快照给 Actions 用） |
 | `backend/screening.py` | K 线数据（抽屉） |
 | `backend/sync.py` / `datasource.py` | 腾讯/新浪行情同步 |
 | `backend/main.py` | FastAPI 路由 |
