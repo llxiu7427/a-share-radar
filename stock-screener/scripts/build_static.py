@@ -7,6 +7,7 @@
 """
 import argparse
 import json
+import os
 import shutil
 import sys
 import time
@@ -16,6 +17,8 @@ BASE = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(BASE))
 
 from backend import config, pools, purple, radar  # noqa: E402
+
+os.environ.setdefault("SECTORS_OFFLINE", "1")   # 构建只用仓库里的板块快照，不联网抓东财
 
 
 def main():

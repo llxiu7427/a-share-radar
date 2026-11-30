@@ -45,7 +45,7 @@ def _probe():
     try:
         r = requests.get(STOCK_API, params=dict(spt=3, fltt=2, invt=2, fields="f12,f14",
                                                 secid="0.300308", pn=1, pz=10, po=1, np=1),
-                         headers=UA, timeout=5)
+                         headers=UA, timeout=4)
         return bool((r.json().get("data") or {}).get("diff"))
     except Exception:                                        # noqa: BLE001
         return False
@@ -58,7 +58,7 @@ def _industry_codes():
         try:
             r = requests.get(LIST_API, params=dict(pn=pn, pz=100, po=1, np=1, fltt=2,
                                                    invt=2, fid="f3", fs="m:90+t:2",
-                                                   fields="f12,f14"), headers=UA, timeout=5)
+                                                   fields="f12,f14"), headers=UA, timeout=4)
             diff = (r.json().get("data") or {}).get("diff") or []
         except Exception:                                    # noqa: BLE001
             break
@@ -78,7 +78,7 @@ def _stock_boards(code, industry):
     try:
         r = requests.get(STOCK_API, params=dict(spt=3, fltt=2, invt=2, fields="f12,f14,f3",
                                                 secid=secid, pn=1, pz=50, po=1, np=1),
-                         headers=UA, timeout=5)
+                         headers=UA, timeout=4)
         diff = (r.json().get("data") or {}).get("diff") or []
     except Exception:                                        # noqa: BLE001
         return []
@@ -152,6 +152,9 @@ def export_snapshot(codes=None):
 
 def boards_for(codes):
     """{股票代码: [板块...]}；缺失的当场查并写缓存"""
+    if os.environ.get("SECTORS_OFFLINE") == "1":      # 构建环境只读仓库快照
+        snap = _snapshot()
+        return {c: snap.get(c, []) for c in codes}
     d = _load()
     if d.get("disabled"):
         snap = _snapshot()
