@@ -16,6 +16,8 @@ import threading
 import numpy as np
 import pandas as pd
 
+from . import sectors
+
 BIG_CAP_1 = 100.0     # 百亿：中军及格线
 BIG_CAP_2 = 500.0     # 五百亿：大主线门槛
 BIG_AMT = 8.0         # 离线兜底：成交额≥8亿视作"装得下资金"
@@ -297,9 +299,10 @@ def _f(x, d=2):
         return None
 
 
-def build_row(m, st, sc, caps, f):
+def build_row(m, st, sc, caps, f, sector=None):
     top2 = sorted(st["members"], key=lambda c: -f.at[c, "pct"])[:2]
-    label = "、".join(m.name(c) for c in top2) + f" 等{st['n']}只"
+    label = (f"{sector['name']} · {st['n']}只" if sector
+             else "、".join(m.name(c) for c in top2) + f" 等{st['n']}只")
     big = sc["_big"][:2]
     mid_txt = ("、".join(f"{m.name(c)}({caps[c]:.0f}亿)" for c in big) if caps
                else "、".join(f"{m.name(c)}({f.at[c, 'amount']:.0f}亿额)" for c in big))
@@ -333,6 +336,7 @@ def build_row(m, st, sc, caps, f):
         "amount": _f(st["amount"], 1),
         "mid": mid_txt or "无",
         "old": (f"{m.name(sc['_old'])}({sc['_old_pct']:.1f}%)" if sc["_old"] else "无"),
+        "sector": sector["name"] if sector else None,
         "parts": parts,
         "members": members,
     }
@@ -378,14 +382,20 @@ def scan(db_path, asof=None, msg="B", corr=0.55, min_pct=5.0,
     else:
         i = len(m.dates) - 1
     clusters = m.cluster(i, min_pct, corr, min_members)
-    caps = fetch_caps(sorted({c for g in clusters for c in g})) if quotes else {}
+    codes = sorted({c for g in clusters for c in g})
+    caps = fetch_caps(codes) if quotes else {}
+    try:
+        bmap = sectors.boards_for(codes) if codes else {}
+    except Exception:                                        # noqa: BLE001
+        bmap = {}
     f = m.features(i)
     rows = []
     for members in clusters:
         st = m.theme_stats(members, i)
         if st is None:
             continue
-        rows.append(build_row(m, st, score_theme(st, f, msg, caps), caps, f))
+        sec = sectors.label(members, bmap) if bmap else None
+        rows.append(build_row(m, st, score_theme(st, f, msg, caps), caps, f, sec))
     rows.sort(key=lambda r: -r["score"])
     return {"date": str(m.dates[i].date()), "msg": str(msg).upper(),
             "rows": rows[:top], "themes": len(rows), "quotes": bool(caps)}
@@ -398,7 +408,12 @@ def verify(db_path, msg="B", corr=0.55, min_pct=5.0, min_members=3,
     if i < 1:
         raise ValueError("数据不足，至少需要两个交易日")
     prev = m.cluster(i - 1, min_pct, corr, min_members)
-    caps = fetch_caps(sorted({c for g in prev for c in g})) if quotes else {}
+    codes = sorted({c for g in prev for c in g})
+    caps = fetch_caps(codes) if quotes else {}
+    try:
+        bmap = sectors.boards_for(codes) if codes else {}
+    except Exception:                                        # noqa: BLE001
+        bmap = {}
     f_prev, f_now = m.features(i - 1), m.features(i)
     rows = []
     for members in prev:
@@ -414,7 +429,8 @@ def verify(db_path, msg="B", corr=0.55, min_pct=5.0, min_members=3,
         mid_ok = all(f_now.at[c, "pct"] >= 0 for c in big) if big else True
         v = {"premium": float(prem), "keep_rate": keep, "mid_ok": bool(mid_ok)}
         sc = score_theme(st, f_prev, msg, caps, v)
-        row = build_row(m, st, sc, caps, f_prev)
+        row = build_row(m, st, sc, caps, f_prev,
+                        sectors.label(members, bmap) if bmap else None)
         # 验证模式：榜单按"昨日评分"排序（那是你昨晚看到的排名），今日竞价结果单独列为 验证 x/3
         row["score_after"] = row["score"]
         row["score"] = int(round(sc["初评分"] / 85 * 100))

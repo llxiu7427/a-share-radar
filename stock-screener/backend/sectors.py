@@ -1,0 +1,143 @@
+"""板块映射：把股票归到东方财富的「行业/概念」板块，用于给雷达的题材起名。
+
+只查集群里出现的股票（每只 1 次请求），按天缓存到 data/sectors.json。
+接口失败时返回空，页面自动退回用个股名当标题。
+"""
+import json
+import os
+import time
+from concurrent.futures import ThreadPoolExecutor
+
+import requests
+
+LIST_API = "https://push2.eastmoney.com/api/qt/clist/get"
+STOCK_API = "https://push2.eastmoney.com/api/qt/slist/get"
+UA = {"User-Agent": "Mozilla/5.0", "Referer": "https://quote.eastmoney.com/"}
+CACHE = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
+                     "data", "sectors.json")
+BLOCK = ("昨日", "破净", "破发", "ST", "退市", "融资", "融券", "转融", "股通", "转债",
+         "大盘", "中盘", "小盘", "微盘", "次新", "新股", "举牌", "股权转让", "股权激励",
+         "预盈", "预亏", "预增", "预减", "预披露", "高送转", "送转", "扭亏", "亏损",
+         "基金", "减仓", "增仓", "重仓", "社保", "QFII", "券商", "保险", "信托", "银行",
+         "MSCI", "富时", "标普", "宁组合", "茅指数", "百元", "低价", "壳资源", "参股",
+         "机构", "AH股", "含B股", "含H股", "AB股", "GDR", "央视", "证金", "汇金",
+         "回购", "增持", "定增", "解禁", "注册制", "做市", "龙虎榜", "摘帽",
+         "上证", "深证", "沪深", "中证", "创业板综", "科创板", "主板", "成份", "成分",
+         "样本", "指数", "同花顺", "东财",
+         "板块", "三角", "长江", "京津冀", "粤港澳", "东北", "西北", "西南", "华东",
+         "华南", "华中", "华北", "一带一路")
+
+
+def _f(x):
+    try:
+        return float(x)
+    except (TypeError, ValueError):
+        return None
+
+
+def _ok(name):
+    return bool(name) and not any(k in name for k in BLOCK)
+
+
+def _industry_codes():
+    """行业板块代码集合（用于区分"行业"和"概念"）"""
+    out, pn = set(), 1
+    while pn <= 8:
+        try:
+            r = requests.get(LIST_API, params=dict(pn=pn, pz=100, po=1, np=1, fltt=2,
+                                                   invt=2, fid="f3", fs="m:90+t:2",
+                                                   fields="f12,f14"), headers=UA, timeout=8)
+            diff = (r.json().get("data") or {}).get("diff") or []
+        except Exception:                                    # noqa: BLE001
+            break
+        if not diff:
+            break
+        for b in diff:
+            if _ok(b.get("f14") or ""):
+                out.add(b.get("f12"))
+        if len(diff) < 100:
+            break
+        pn += 1
+    return out
+
+
+def _stock_boards(code, industry):
+    secid = ("1." if code.startswith("6") else "0.") + code
+    try:
+        r = requests.get(STOCK_API, params=dict(spt=3, fltt=2, invt=2, fields="f12,f14,f3",
+                                                secid=secid, pn=1, pz=50, po=1, np=1),
+                         headers=UA, timeout=8)
+        diff = (r.json().get("data") or {}).get("diff") or []
+    except Exception:                                        # noqa: BLE001
+        return []
+    out = []
+    for b in diff:
+        name = b.get("f14") or ""
+        if not _ok(name):
+            continue
+        out.append({"code": b.get("f12"), "name": name,
+                    "cls": "industry" if b.get("f12") in industry else "concept"})
+    return out
+
+
+def _load():
+    today = time.strftime("%Y-%m-%d")
+    try:
+        with open(CACHE, encoding="utf-8") as fp:
+            d = json.load(fp)
+        if d.get("date") == today and isinstance(d.get("stocks"), dict):
+            return d
+    except Exception:                                        # noqa: BLE001
+        pass
+    return {"date": today, "industry": None, "stocks": {}}
+
+
+def _save(d):
+    try:
+        os.makedirs(os.path.dirname(CACHE), exist_ok=True)
+        with open(CACHE, "w", encoding="utf-8") as fp:
+            json.dump(d, fp, ensure_ascii=False)
+    except Exception:                                        # noqa: BLE001
+        pass
+
+
+def boards_for(codes):
+    """{股票代码: [板块...]}；缺失的当场查并写缓存"""
+    d = _load()
+    industry = d.get("industry")
+    if industry is None:
+        industry = list(_industry_codes())
+        d["industry"] = industry
+        _save(d)
+    ind = set(industry)
+    todo = [c for c in codes if c not in d["stocks"]]
+    if todo:
+        with ThreadPoolExecutor(max_workers=8) as ex:
+            res = list(ex.map(lambda c: (c, _stock_boards(c, ind)), todo))
+        for c, b in res:
+            d["stocks"][c] = b
+        _save(d)
+    return {c: d["stocks"].get(c, []) for c in codes}
+
+
+def label(members, bmap, min_cover=2):
+    """给一组股票找最贴切的板块：出现最多，概念优先于行业"""
+    cnt, meta = {}, {}
+    for c in members:
+        for b in bmap.get(c, []):
+            cnt[b["code"]] = cnt.get(b["code"], 0) + 1
+            meta[b["code"]] = b
+    if not cnt:
+        return None
+    best, best_score = None, 0.0
+    for code, n in cnt.items():
+        if n < min_cover:
+            continue
+        info = meta[code]
+        score = n * (1.0 if info["cls"] == "concept" else 0.85)
+        if score > best_score:
+            best, best_score = info, score
+    if not best:
+        return None
+    return {"name": best["name"], "count": cnt[best["code"]],
+            "cls": best["cls"], "code": best["code"]}
