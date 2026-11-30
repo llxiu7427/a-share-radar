@@ -129,8 +129,10 @@ function renderVerdict(data, isVerify) {
   const title = isVerify ? `昨日第一题材：${r.theme}` : `今日第一题材：${r.theme}`;
   let extra;
   if (isVerify) {
-    extra = "其他题材：" + data.rows.slice(1).map(x =>
-      `${x.theme.split(" 等")[0]} ${x.score}分 ${passCount(x.verify || {})}/3`).join(" ｜ ");
+    extra = data.rows.length > 1
+      ? "其他题材：" + data.rows.slice(1).map(x =>
+          `${x.theme.split(" 等")[0]} ${x.score}分 ${passCount(x.verify || {})}/3`).join(" ｜ ")
+      : "";
   } else {
     extra = `盯这三只：空间龙 <b>${r.space}</b> ｜ 中军 ${r.mid} ｜ 老龙 ${r.old}`;
   }
@@ -155,7 +157,7 @@ function renderRadarDetail(r, isVerify) {
     return `<span class="mchip ${cls}">${m.name} ${m.pct >= 0 ? "+" : ""}${fmt(m.pct, 1)}%${tags.length ? " · " + tags.join("·") : ""}</span>`;
   }).join("") + ((r.members || []).length > 20 ? `<span class="mchip">… 等 ${r.members.length} 只</span>` : "");
   $("rdDetail").innerHTML = `<div class="detail">
-      <b style="color:#dbe4f5">${r.theme}</b> ｜ 空间龙 ${r.space} ｜ ${partTxt}
+      <b>${r.theme}</b> ｜ 空间龙 ${r.space} ｜ ${partTxt}
       <div class="mchips">${chips}</div></div>`;
 }
 
