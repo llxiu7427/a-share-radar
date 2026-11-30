@@ -95,7 +95,7 @@ def main():
     ap.add_argument("--date", help="交易日 YYYY-MM-DD，默认库内最新")
     ap.add_argument("--db", default=DB, help="market.db 路径")
     ap.add_argument("--msg", default="B", choices=["S", "A", "B", "C"], help="消息级别（人工标注）")
-    ap.add_argument("--corr", type=float, default=0.65, help="同题材相关系数阈值")
+    ap.add_argument("--corr", type=float, default=0.55, help="同题材相关系数阈值（去大盘后）")
     ap.add_argument("--min-pct", type=float, default=5.0, help="入池最小涨幅(%%)")
     ap.add_argument("--min-members", type=int, default=3, help="成团最小成员数")
     ap.add_argument("--top", type=int, default=10, help="输出前N个主题")

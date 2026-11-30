@@ -41,7 +41,7 @@ def api_sync(payload: dict = Body(default={})):
 # ---------------------------------------------------------------- 见龙在田
 
 @app.get("/api/radar")
-def api_radar(date: str = "", msg: str = "B", corr: float = 0.65, top: int = 10,
+def api_radar(date: str = "", msg: str = "B", corr: float = 0.55, top: int = 10,
               min_pct: float = 5.0, min_members: int = 3, quotes: bool = True):
     try:
         return radar.scan(config.DB_PATH, asof=date or None, msg=msg, corr=corr,
@@ -51,7 +51,7 @@ def api_radar(date: str = "", msg: str = "B", corr: float = 0.65, top: int = 10,
 
 
 @app.get("/api/radar/verify")
-def api_radar_verify(msg: str = "B", corr: float = 0.65, top: int = 10,
+def api_radar_verify(msg: str = "B", corr: float = 0.55, top: int = 10,
                      min_pct: float = 5.0, min_members: int = 3, quotes: bool = True):
     try:
         return radar.verify(config.DB_PATH, msg=msg, corr=corr, min_pct=min_pct,

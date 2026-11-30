@@ -117,7 +117,7 @@ class Market:
 
     # ---------------- 主题聚类（同涨同跌 → 同题材）
 
-    def cluster(self, i, min_pct=5.0, corr_thr=0.65, min_members=3, window=60, max_size=40):
+    def cluster(self, i, min_pct=5.0, corr_thr=0.55, min_members=3, window=60, max_size=40):
         f = self.features(i)
         pool = [c for c in self._liquid(i) if f.at[c, "pct"] >= min_pct]
         if len(pool) < min_members:
@@ -127,6 +127,9 @@ class Market:
         R = R.loc[:, R.notna().sum() >= window * 0.6]
         if R.shape[1] < min_members:
             return []
+        # 先减掉当日全市场共同涨跌（去大盘），剩下"各走各的"部分再算相关，
+        # 否则普涨日会把半个市场并成一个"题材"
+        R = R.sub(R.mean(axis=1), axis=0)
         C = np.nan_to_num(R.corr(min_periods=int(window * 0.5)).values, nan=0.0)
         cols = list(R.columns)
         pos = {c: k for k, c in enumerate(cols)}
@@ -361,7 +364,7 @@ def load_market(db_path, days=None):
 RADAR_DAYS = 200
 
 
-def scan(db_path, asof=None, msg="B", corr=0.65, min_pct=5.0,
+def scan(db_path, asof=None, msg="B", corr=0.55, min_pct=5.0,
          min_members=3, top=10, quotes=True, days=RADAR_DAYS):
     m = load_market(db_path, days)
     if asof:
@@ -388,7 +391,7 @@ def scan(db_path, asof=None, msg="B", corr=0.65, min_pct=5.0,
             "rows": rows[:top], "themes": len(rows), "quotes": bool(caps)}
 
 
-def verify(db_path, msg="B", corr=0.65, min_pct=5.0, min_members=3,
+def verify(db_path, msg="B", corr=0.55, min_pct=5.0, min_members=3,
            top=10, quotes=True, days=RADAR_DAYS):
     m = load_market(db_path, days)
     i = len(m.dates) - 1

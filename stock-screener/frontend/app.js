@@ -65,7 +65,7 @@ async function runRadar(kind) {
   try {
     const q = new URLSearchParams({
       msg: $("rdMsg").value,
-      corr: $("rdCorr").value || "0.65",
+      corr: $("rdCorr").value || "0.55",
       top: $("rdTop").value || "8",
     });
     if (kind !== "verify" && $("rdDate").value) q.set("date", $("rdDate").value);
