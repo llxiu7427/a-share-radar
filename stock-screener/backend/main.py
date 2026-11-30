@@ -1,11 +1,11 @@
-"""FastAPI 后端服务"""
+"""FastAPI 后端服务：只服务两个模型 —— 见龙在田（主线）与 紫气东来（低吸）"""
 from fastapi import Body, FastAPI, HTTPException
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 
-from . import backtest, config, radar, screening, store, strategies, sync
+from . import config, pools, purple, radar, screening, store, sync
 
-app = FastAPI(title="A股策略选股器", version="1.0.0")
+app = FastAPI(title="见龙在田 · 紫气东来", version="2.0.0")
 
 store.init_db()
 
@@ -15,11 +15,6 @@ app.mount("/static", StaticFiles(directory=str(config.FRONTEND_DIR)), name="stat
 @app.get("/")
 def index():
     return FileResponse(str(config.FRONTEND_DIR / "index.html"))
-
-
-@app.get("/api/strategies")
-def api_strategies():
-    return {"strategies": strategies.meta_list()}
 
 
 @app.get("/api/meta")
@@ -40,29 +35,10 @@ def api_sync_status():
 
 @app.post("/api/sync")
 def api_sync(payload: dict = Body(default={})):
-    full = bool(payload.get("full", False))
-    return sync.start_sync(full)
+    return sync.start_sync(bool(payload.get("full", False)))
 
 
-@app.post("/api/backtest")
-def api_backtest(payload: dict = Body(...)):
-    if not strategies.get(payload.get("strategy")):
-        raise HTTPException(status_code=400, detail="未知策略")
-    return backtest.start_backtest(payload)
-
-
-@app.get("/api/backtest/status")
-def api_backtest_status():
-    return backtest.get_state()
-
-
-@app.post("/api/screen")
-def api_screen(payload: dict = Body(...)):
-    try:
-        return screening.run_screen(payload)
-    except ValueError as e:
-        raise HTTPException(status_code=400, detail=str(e)) from e
-
+# ---------------------------------------------------------------- 见龙在田
 
 @app.get("/api/radar")
 def api_radar(date: str = "", msg: str = "B", corr: float = 0.65, top: int = 10,
@@ -83,6 +59,26 @@ def api_radar_verify(msg: str = "B", corr: float = 0.65, top: int = 10,
     except (ValueError, FileNotFoundError) as e:
         raise HTTPException(status_code=400, detail=str(e)) from e
 
+
+@app.get("/api/pool/first_board")
+def api_first_board(limit: int = 30):
+    try:
+        return pools.first_board_pool(config.DB_PATH, limit=limit)
+    except (ValueError, FileNotFoundError) as e:
+        raise HTTPException(status_code=400, detail=str(e)) from e
+
+
+# ---------------------------------------------------------------- 紫气东来
+
+@app.get("/api/purple")
+def api_purple():
+    try:
+        return purple.scan(config.DB_PATH)
+    except (ValueError, FileNotFoundError) as e:
+        raise HTTPException(status_code=400, detail=str(e)) from e
+
+
+# ---------------------------------------------------------------- 通用
 
 @app.get("/api/kline/{code}")
 def api_kline(code: str, days: int = 250):

@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>A股策略选股器</title>
+<title>见龙在田 · 紫气东来</title>
 <link rel="stylesheet" href="/static/style.css">
 <script src="https://cdn.jsdelivr.net/npm/echarts@5.5.1/dist/echarts.min.js"></script>
 <script>if (!window.echarts) { document.write('<script src="https://unpkg.com/echarts@5.5.1/dist/echarts.min.js"><\/script>'); }</script>
@@ -11,9 +11,9 @@
 <body>
 <header>
   <div class="brand">
-    <span class="logo">📈</span>
-    <h1>A股策略选股器</h1>
-    <span class="sub">技术指标 · 量价 · 箱体震荡 · 题材回调</span>
+    <span class="logo">🐉</span>
+    <h1>见龙在田 · 紫气东来</h1>
+    <span class="sub">主线打板 + 低吸波段，两个模型</span>
   </div>
   <div class="data-status">
     <span id="metaText">数据加载中…</span>
@@ -29,146 +29,109 @@
 </header>
 
 <main>
-  <aside id="library">
-    <h2>策略库</h2>
-    <p class="hint">勾选策略加入条件链，可在下方调整参数</p>
-    <div id="libGroups"></div>
-  </aside>
+  <div class="tabs">
+    <button class="tab on" data-pane="paneDragon">🐉 见龙在田</button>
+    <button class="tab" data-pane="panePurple">🟣 紫气东来</button>
+  </div>
 
-  <section id="workspace">
-    <div class="tabs">
-      <button class="tab on" data-pane="paneScreener">选股器</button>
-      <button class="tab" data-pane="paneRadar">🐉 主线雷达</button>
-    </div>
-    <section id="paneScreener">
+  <!-- ================= 见龙在田 ================= -->
+  <section id="paneDragon">
     <div class="card">
       <div class="card-head">
-        <h3>条件链</h3>
-        <span class="hint">按顺序组合，每条策略与前一条之间用 AND/OR 连接</span>
-      </div>
-      <div id="chainBox">
-        <div id="chainEmpty" class="empty">还没有选择策略 —— 在左侧策略库中勾选</div>
-      </div>
-    </div>
-
-    <div class="card">
-      <div class="card-head"><h3>全局过滤</h3></div>
-      <div class="filters">
-        <label><input type="checkbox" id="fExcludeST" checked> 排除 ST / 退市</label>
-        <label><input type="checkbox" id="fExcludeBJ" checked> 排除北交所</label>
-        <label>上市≥ <input type="number" id="fMinDays" value="60" min="20" max="400"> 个交易日</label>
-        <label>价格 <input type="number" id="fMinPrice" value="" min="0" placeholder="最低"> ~
-          <input type="number" id="fMaxPrice" value="" min="0" placeholder="最高"></label>
-        <label>最多显示 <input type="number" id="fLimit" value="300" min="1" max="2000"> 条</label>
-        <button id="btnRun" class="btn primary">开始选股</button>
-        <span id="runStats" class="stats"></span>
-      </div>
-    </div>
-
-    <div class="card">
-      <div class="card-head">
-        <h3>参数寻优 · 历史回测</h3>
-        <span class="hint">网格搜索参数组合 → 按「持有N日胜率」排序；回测口径：信号日收盘满足条件、次日开盘买入、持有N日后收盘卖出（无未来函数）</span>
+        <h3>主线雷达</h3>
+        <span class="hint">五步法：消息 → 首板潮 → 容量中军 → 老龙 → 次日验证</span>
       </div>
       <div class="filters">
-        <label>策略 <select id="btStrategy"></select></label>
-        <label>持有 <select id="btHorizon">
-          <option value="5">5日</option><option value="10" selected>10日</option><option value="20">20日</option>
+        <label>交易日 <input type="date" id="rdDate"></label>
+        <label>消息级别 <select id="rdMsg">
+          <option value="S">S · 国家级</option>
+          <option value="A">A · 部委级</option>
+          <option value="B" selected>B · 一般</option>
+          <option value="C">C · 弱</option>
         </select></label>
-        <button id="btnBacktest" class="btn primary">开始回测</button>
-        <span id="btProgress" class="stats"></span>
-        <label style="margin-left:auto"><input type="checkbox" id="btStableOnly"> 仅看稳定参数</label>
+        <label>题材相关度 <input type="number" id="rdCorr" value="0.65" min="0.3" max="0.95" step="0.05"></label>
+        <label>显示前 <input type="number" id="rdTop" value="8" min="3" max="30"> 个</label>
+        <button id="btnRadar" class="btn primary">扫描主线</button>
+        <button id="btnRadarVerify" class="btn ghost">次日验证</button>
+        <span id="rdStats" class="stats"></span>
       </div>
-      <div id="btResult" class="hidden">
-        <div id="btBaseline" class="baseline"></div>
-        <div class="table-wrap" style="max-height:380px">
-          <table id="btTable">
-            <thead><tr>
-              <th>#</th><th>参数组合</th><th>信号数</th><th>胜率%</th><th>胜率&gt;2%%</th>
-              <th>平均收益%</th><th>中位收益%</th><th>平均最大涨幅%</th><th>平均最大回撤%</th>
-              <th>盈亏比</th><th>三段胜率%</th><th></th>
-            </tr></thead>
-            <tbody></tbody>
-          </table>
-        </div>
-      </div>
-    </div>
-
-    <div class="card">
-      <div class="card-head">
-        <h3>选股结果</h3>
-        <span id="resultCount" class="hint"></span>
-      </div>
-      <div class="table-wrap">
-        <table id="resultTable">
-          <thead>
-            <tr>
-              <th data-k="code">代码</th><th>名称</th>
-              <th data-k="price">现价</th><th data-k="change_pct">涨跌幅%</th>
-              <th data-k="turnover">换手%</th><th data-k="vol_ratio">量比</th>
-              <th data-k="pe">市盈率</th><th data-k="mktcap">总市值(亿)</th>
-              <th>命中策略</th>
-            </tr>
-          </thead>
+      <div id="rdVerdict" class="verdict hidden"></div>
+      <div class="table-wrap" id="rdWrap" style="max-height:420px">
+        <table id="rdTable">
+          <thead><tr>
+            <th>#</th><th>主题</th><th>总分</th><th>评级</th>
+            <th>涨停</th><th>首板</th><th>连板</th>
+            <th>板涨%</th><th>量比</th><th>突破</th>
+            <th>中军</th><th>老龙</th><th>验证</th>
+          </tr></thead>
           <tbody></tbody>
         </table>
-        <div id="tableEmpty" class="empty">尚未选股 —— 配置好条件链后点击「开始选股」</div>
+        <div id="rdEmpty" class="empty">尚未扫描 —— 选好消息级别后点「扫描主线」</div>
+      </div>
+      <div id="rdDetail"></div>
+    </div>
+
+    <div class="card">
+      <div class="card-head">
+        <h3>今日首板池</h3>
+        <span class="hint" id="fbHint">今日首板（昨日未涨停）按成交额排序，先确认题材再看个股</span>
+      </div>
+      <div class="table-wrap" style="max-height:300px">
+        <table id="fbTable">
+          <thead><tr><th>代码</th><th>名称</th><th>涨幅%</th><th>成交额(亿)</th><th>量比</th><th>突破60日高</th></tr></thead>
+          <tbody></tbody>
+        </table>
+        <div id="fbEmpty" class="empty">加载中…</div>
       </div>
     </div>
-    </section>
 
-    <section id="paneRadar" class="hidden">
-      <div class="card">
-        <div class="card-head">
-          <h3>🐉 见龙在田 · 主线雷达</h3>
-          <span class="hint">找主线：首板潮 → 容量中军 → 老龙异动 → 次日验证（独立于条件链）</span>
-        </div>
-        <div class="filters">
-          <label>交易日 <input type="date" id="rdDate"></label>
-          <label>消息级别 <select id="rdMsg">
-            <option value="S">S · 国家级</option>
-            <option value="A">A · 部委级</option>
-            <option value="B" selected>B · 一般</option>
-            <option value="C">C · 弱</option>
-          </select></label>
-          <label>题材相关度 <input type="number" id="rdCorr" value="0.65" min="0.3" max="0.95" step="0.05"></label>
-          <label>显示前 <input type="number" id="rdTop" value="8" min="3" max="30"> 个</label>
-          <button id="btnRadar" class="btn primary">扫描主线</button>
-          <button id="btnRadarVerify" class="btn ghost">次日验证</button>
-          <span id="rdStats" class="stats"></span>
-        </div>
-        <p class="hint" style="margin:6px 0 10px">
-          评分卡：消息20 + 首日异动30 + 中军20 + 老龙15（T日满分85，折算百分制）→ 次日验证+15（满分100）。
-          ≥80 主线确认 · 65~79 主线候选 · 50~64 观察 · &lt;50 放弃。点任意一行看题材成员明细。
-        </p>
-        <div id="rdVerdict" class="rd-verdict hidden"></div>
-        <div class="table-wrap" id="rdWrap" style="max-height:420px">
-          <table id="rdTable">
-            <thead><tr>
-              <th>#</th><th>主题</th><th>总分</th><th>评级</th>
-              <th>涨停</th><th>首板</th><th>连板</th>
-              <th>板涨%</th><th>量比</th><th>突破</th>
-              <th>中军</th><th>老龙</th><th>验证</th>
-            </tr></thead>
-            <tbody></tbody>
-          </table>
-          <div id="rdEmpty" class="empty">尚未扫描 —— 选好消息级别后点「扫描主线」</div>
-        </div>
-        <div id="rdDetail"></div>
-      </div>
+    <div class="card">
+      <div class="card-head"><h3>怎么用</h3></div>
+      <p class="hint" style="line-height:1.9;margin:0">
+        ① 盘后扫主线，看「结论」行；② 点第一名看成员，记住<b>空间龙 / 中军 / 老龙</b>；
+        ③ 次日 9:15–9:25 点「次日验证」看 x/3；④ 3/3 上仓位、2/3 试仓、≤1/3 放弃；
+        ⑤ 买票从中军 → 龙头 → 首板活口。<br>
+        完整战法：<code>jianlong_zaitian/见龙在田-主线五步法.md</code> ｜ 上手版：<code>jianlong_zaitian/每天怎么用.md</code>
+      </p>
+    </div>
+  </section>
 
-      <div class="card">
-        <div class="card-head"><h3>怎么读这张表</h3></div>
-        <p class="hint" style="line-height:1.9;margin:0">
-          <b>涨停/首板/连板</b>：题材内涨停家数、首板家数、最高连板高度 —— 看“首板潮”够不够厚。<br>
-          <b>板涨%/量比/突破</b>：题材等权指数当日涨幅、量能倍数、是否突破近60日新高 —— 看“面”有没有起来。<br>
-          <b>中军</b>：题材内 ≥100亿 市值成员（括号为总市值）—— 没有中军，一律按一日游处理。<br>
-          <b>老龙</b>：近60日≥3板的老人气龙今日涨幅 —— 老龙不动，题材是“新瓶装旧酒”。<br>
-          <b>空间龙</b>：题材内连板最高者 —— 次日竞价的观察对象。<br>
-          完整战法见 <code>jianlong_zaitian/见龙在田-主线五步法.md</code>；同名选股策略「见龙在田·首板突破」在左侧策略库「主线题材」分类下。
-        </p>
+  <!-- ================= 紫气东来 ================= -->
+  <section id="panePurple" class="hidden">
+    <div class="card">
+      <div class="card-head">
+        <h3>紫气东来 · 低吸波段</h3>
+        <span class="hint">一票一策：每只票用自己的 B/S 参数，周五收盘后扫，周一动手</span>
       </div>
-    </section>
+      <div id="ppGate" class="verdict">加载中…</div>
+      <p class="hint" style="line-height:1.9;margin:10px 0 12px">
+        <b>买点成立</b> = 收盘 ≥ 4周线 且 位置 ≤ B位置线 且 缩量 ≤ B缩量线（大盘闸同时打开）→ 下周一买 50%。<br>
+        <b>加仓</b> = 买入后 1~4 周内，盈利 ≥1% 且 当周量 ≥1.2 倍买入周量 → 加满剩下 50%。<br>
+        <b>卖出</b> = 到 S 点价 / 换手 ≥ S倍 / 持满 weeks×1.5 周 / 跌破止损（成本×0.75）。
+      </p>
+      <div class="table-wrap" style="max-height:520px">
+        <table id="ppTable">
+          <thead><tr>
+            <th>组</th><th>名称</th><th>现价</th><th>3年分位</th><th>位置</th>
+            <th>缩量</th><th>4周线</th><th>S点价</th><th>止损</th><th>动作</th>
+          </tr></thead>
+          <tbody></tbody>
+        </table>
+        <div id="ppEmpty" class="empty">加载中…</div>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-head"><h3>怎么用</h3></div>
+      <p class="hint" style="line-height:1.9;margin:0">
+        <b>每周五收盘后</b>打开这一页：<br>
+        ① 先看顶部大盘闸——关闭就全部空仓，什么信号都不做；<br>
+        ② 找「★ 买点成立」的票，下周一开盘买 50%；<br>
+        ③ 买入后第 1~4 周，盈利且放量 → 加满；<br>
+        ④ 到「⚠ S 点」无条件清仓，跌破止损也走。<br>
+        完整手册：<code>purple_model/操作手册.md</code>
+      </p>
+    </div>
   </section>
 </main>
 
@@ -181,12 +144,10 @@
     </div>
     <button id="drawerClose" class="icon-btn">✕</button>
   </div>
-  <div id="drawerSignals" class="drawer-signals"></div>
   <div id="klineChart"></div>
 </aside>
 
 <div id="toastBox"></div>
-
 <script src="/static/app.js"></script>
 </body>
 </html>
