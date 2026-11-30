@@ -39,6 +39,17 @@ def _ok(name):
     return bool(name) and not any(k in name for k in BLOCK)
 
 
+def _probe():
+    """先探一下东财通不通；不通就整轮跳过板块名，别把构建拖死"""
+    try:
+        r = requests.get(LIST_API, params=dict(pn=1, pz=100, po=1, np=1, fltt=2, invt=2,
+                                               fid="f3", fs="m:90+t:2", fields="f12"),
+                         headers=UA, timeout=5)
+        return bool((r.json().get("data") or {}).get("diff"))
+    except Exception:                                        # noqa: BLE001
+        return False
+
+
 def _industry_codes():
     """行业板块代码集合（用于区分"行业"和"概念"）"""
     out, pn = set(), 1
@@ -46,7 +57,7 @@ def _industry_codes():
         try:
             r = requests.get(LIST_API, params=dict(pn=pn, pz=100, po=1, np=1, fltt=2,
                                                    invt=2, fid="f3", fs="m:90+t:2",
-                                                   fields="f12,f14"), headers=UA, timeout=8)
+                                                   fields="f12,f14"), headers=UA, timeout=5)
             diff = (r.json().get("data") or {}).get("diff") or []
         except Exception:                                    # noqa: BLE001
             break
@@ -66,7 +77,7 @@ def _stock_boards(code, industry):
     try:
         r = requests.get(STOCK_API, params=dict(spt=3, fltt=2, invt=2, fields="f12,f14,f3",
                                                 secid=secid, pn=1, pz=50, po=1, np=1),
-                         headers=UA, timeout=8)
+                         headers=UA, timeout=5)
         diff = (r.json().get("data") or {}).get("diff") or []
     except Exception:                                        # noqa: BLE001
         return []
@@ -104,8 +115,14 @@ def _save(d):
 def boards_for(codes):
     """{股票代码: [板块...]}；缺失的当场查并写缓存"""
     d = _load()
+    if d.get("disabled"):
+        return {}
     industry = d.get("industry")
     if industry is None:
+        if not _probe():
+            d["disabled"] = True
+            _save(d)
+            return {}
         industry = list(_industry_codes())
         d["industry"] = industry
         _save(d)
