@@ -237,7 +237,7 @@ footer { max-width: 1220px; margin: 14px auto 0; padding: 0 22px; color: var(--m
 
     <div class="card">
       <h2>主板可买</h2>
-      <div class="hint" style="margin-bottom:8px">只保留 600/601/603/605/000/001/002/003；创业板、科创板不显示</div>
+      <div class="hint" style="margin-bottom:8px">个股分 = 强度40 + 地位20 + 容量25 + 量能15（连板≥4 扣分）；A≥80 首选、B≥65 可买、C≥50 观察、D 不碰。只保留 600/601/603/605/000/001/002/003</div>
       <div class="tw"><table id="mbTable">
         <thead><tr><th>题材</th><th>主板能买的（按连板/涨幅排序）</th><th>主选中军</th></tr></thead>
         <tbody></tbody></table></div>
@@ -371,19 +371,23 @@ function renderVerify(v){
 
 const MAIN_BOARD=/^(600|601|603|605|000|001|002|003)/;
 const roleOf=(m)=>m.streak>1?`${m.streak}连板`:(m.limit?"涨停":(m.first?"首板":"跟风"));
+const gradeCls2=(g)=>g==="A"?"limit":g==="B"?"mid":"";
 function renderMainBoard(rows){
   const tb=document.querySelector("#mbTable tbody");
   tb.innerHTML="";
   (rows||[]).slice(0,8).forEach(r=>{
-    const ms=(r.members||[]).filter(m=>MAIN_BOARD.test(m.code))
-      .sort((a,b)=>(b.streak-a.streak)||(b.pct-a.pct));
+    let ms=(r.members||[]).filter(m=>MAIN_BOARD.test(m.code))
+      .sort((a,b)=>(b.score||0)-(a.score||0));
+    const hidden=ms.filter(m=>(m.score||0)<50).length;
+    ms=ms.filter(m=>(m.score||0)>=50);
     const chips=ms.slice(0,6).map(m=>{
-      const mid=(m.cap!==null&&m.cap>=100)?`·${m.cap.toFixed(0)}亿`:"";
-      return `<span class="mchip ${m.limit?"limit":(m.cap>=100?"mid":"")}">${m.name} ${m.code} ${m.pct>=0?"+":""}${fmt(m.pct,1)}% · ${roleOf(m)}${mid}</span>`;
-    }).join("")||'<span class="hint">主板无票，明天放弃这个题材</span>';
+      const cap=(m.cap!==null&&m.cap>=100)?`·${m.cap.toFixed(0)}亿`:"";
+      return `<span class="mchip ${gradeCls2(m.grade)}"><b>${m.grade}${m.score}</b> ${m.name} ${m.code} ${m.pct>=0?"+":""}${fmt(m.pct,1)}% · ${roleOf(m)}${cap}</span>`;
+    }).join("")||'<span class="hint">主板无票 / 全部 D 级 —— 明天放弃这个题材</span>';
+    const more=hidden?`<span class="hint">（另有 ${hidden} 只 D 级已隐藏）</span>`:"";
     const midPick=ms.filter(m=>m.cap!==null&&m.cap>=100).sort((a,b)=>b.cap-a.cap)[0];
     const tr=document.createElement("tr");
-    tr.innerHTML=`<td>${r.theme}</td><td><div class="mchips" style="margin:0">${chips}</div></td>
+    tr.innerHTML=`<td>${r.theme}</td><td><div class="mchips" style="margin:0">${chips}${more}</div></td>
       <td>${midPick?`<span class="mchip mid">${midPick.name} ${midPick.code}</span>`:"—"}</td>`;
     tb.appendChild(tr);
   });

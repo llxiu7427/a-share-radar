@@ -168,24 +168,34 @@ $("btnRadarVerify").addEventListener("click", () => runRadar("verify"));
 /* ---------------- 主板可买 ---------------- */
 const MAIN_BOARD = /^(600|601|603|605|000|001|002|003)/;
 const roleOf = (m) => m.streak > 1 ? `${m.streak}连板` : (m.limit ? "涨停" : (m.first ? "首板" : "跟风"));
+let mbRows = [];
+
+function gradeCls2(g) { return g === "A" ? "limit" : g === "B" ? "mid" : ""; }
 
 function renderMainBoard(rows) {
+  mbRows = rows || [];
   const tbody = document.querySelector("#mbTable tbody");
+  const showAll = $("mbAll").checked;
   tbody.innerHTML = "";
-  const list = (rows || []).slice(0, 8);
+  const list = mbRows.slice(0, 8);
   $("mbEmpty").classList.toggle("hidden", list.length > 0);
   for (const r of list) {
-    const ms = (r.members || []).filter(m => MAIN_BOARD.test(m.code))
-      .sort((a, b) => (b.streak - a.streak) || (b.pct - a.pct));
+    let ms = (r.members || []).filter(m => MAIN_BOARD.test(m.code))
+      .sort((a, b) => (b.score || 0) - (a.score || 0));
+    const hidden = ms.filter(m => (m.score || 0) < 50).length;
+    if (!showAll) ms = ms.filter(m => (m.score || 0) >= 50);
     const chips = ms.slice(0, 6).map(m => {
-      const mid = (m.cap !== null && m.cap >= 100) ? `·${m.cap.toFixed(0)}亿` : "";
-      return `<span class="mchip ${m.limit ? "limit" : (m.cap >= 100 ? "mid" : "")}">${m.name} ${m.code} ${m.pct >= 0 ? "+" : ""}${fmt(m.pct, 1)}% · ${roleOf(m)}${mid}</span>`;
-    }).join("") || '<span class="hint">主板无票，明天放弃这个题材</span>';
+      const cap = (m.cap !== null && m.cap >= 100) ? `·${m.cap.toFixed(0)}亿` : "";
+      return `<span class="mchip ${gradeCls2(m.grade)}"><b>${m.grade}${m.score}</b> ${m.name} ${m.code} ${m.pct >= 0 ? "+" : ""}${fmt(m.pct, 1)}% · ${roleOf(m)}${cap}</span>`;
+    }).join("") || '<span class="hint">主板无票 / 全部 D 级 —— 明天放弃这个题材</span>';
+    const more = (!showAll && hidden) ? `<span class="hint">（另有 ${hidden} 只 D 级已隐藏）</span>` : "";
     const midPick = ms.filter(m => m.cap !== null && m.cap >= 100).sort((a, b) => b.cap - a.cap)[0];
-    tbody.innerHTML += `<tr><td>${r.theme}</td><td><div class="mchips" style="margin:0">${chips}</div></td>
+    tbody.innerHTML += `<tr><td>${r.theme}</td><td><div class="mchips" style="margin:0">${chips}${more}</div></td>
       <td>${midPick ? `<span class="mchip mid">${midPick.name} ${midPick.code}</span>` : "—"}</td></tr>`;
   }
 }
+
+$("mbAll").addEventListener("change", () => renderMainBoard(mbRows));
 
 /* ---------------- 首板池 ---------------- */
 async function loadFirstBoard() {

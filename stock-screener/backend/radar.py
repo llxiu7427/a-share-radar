@@ -299,6 +299,38 @@ def _f(x, d=2):
         return None
 
 
+def member_score(mm, max_streak, max_cap):
+    """个股分：强度40 + 地位20 + 容量25 + 量能15，高位连板扣分"""
+    s = 0.0
+    if mm["streak"] >= 2:
+        s += 40
+    elif mm["limit"]:
+        s += 34
+    else:
+        s += max(0.0, min(20.0, (mm["pct"] or 0) / 10 * 20))
+
+    if mm["streak"] >= 2 and mm["streak"] == max_streak:
+        s += 20
+    elif max_cap and (mm["cap"] or 0) >= max_cap * 0.8:
+        s += 20
+    elif (mm["pct"] or 0) >= 5:
+        s += 12
+    else:
+        s += 5
+
+    c = mm["cap"] or 0
+    s += 25 if c >= 1000 else 22 if c >= 500 else 18 if c >= 200 else 15 if c >= 100 else 8 if c >= 50 else 0
+    a = mm["amount"] or 0
+    s += 15 if a >= 20 else 12 if a >= 10 else 8 if a >= 5 else 4 if a >= 2 else 0
+    if mm["streak"] >= 4:
+        s -= 15 * (mm["streak"] - 3)
+    return max(0, min(100, round(s)))
+
+
+def member_grade(sc):
+    return "A" if sc >= 80 else "B" if sc >= 65 else "C" if sc >= 50 else "D"
+
+
 def build_row(m, st, sc, caps, f, sector=None):
     top2 = sorted(st["members"], key=lambda c: -f.at[c, "pct"])[:2]
     fallback = "、".join(m.name(c) for c in top2) + f" 等{st['n']}只"
@@ -318,6 +350,11 @@ def build_row(m, st, sc, caps, f, sector=None):
             "cap": _f(caps.get(c), 0) if caps else None,
             "amount": _f(f.at[c, "amount"], 1),
         })
+    max_streak = max((x["streak"] for x in members), default=0)
+    max_cap = max(((x["cap"] or 0) for x in members), default=0)
+    for x in members:
+        x["score"] = member_score(x, max_streak, max_cap)
+        x["grade"] = member_grade(x["score"])
     parts = {"消息": sc["消息级别"], "首日": sc["首日异动"], "中军": sc["中军"],
              "老龙": sc["老龙"], "验证": sc["次日验证"], "初评": sc["初评分"]}
     return {
