@@ -236,6 +236,14 @@ footer { max-width: 1220px; margin: 14px auto 0; padding: 0 22px; color: var(--m
     </div>
 
     <div class="card">
+      <h2>主板可买</h2>
+      <div class="hint" style="margin-bottom:8px">只保留 600/601/603/605/000/001/002/003；创业板、科创板不显示</div>
+      <div class="tw"><table id="mbTable">
+        <thead><tr><th>题材</th><th>主板能买的（按连板/涨幅排序）</th><th>主选中军</th></tr></thead>
+        <tbody></tbody></table></div>
+    </div>
+
+    <div class="card">
       <h2>今日首板池</h2>
       <div class="hint" id="fbHint" style="margin-bottom:8px">今日首板按成交额排序</div>
       <div class="tw" style="max-height:420px;overflow-y:auto"><table id="fbTable">
@@ -361,6 +369,26 @@ function renderVerify(v){
     → <span class="act">${act}</span></div>`;
 }
 
+const MAIN_BOARD=/^(600|601|603|605|000|001|002|003)/;
+const roleOf=(m)=>m.streak>1?`${m.streak}连板`:(m.limit?"涨停":(m.first?"首板":"跟风"));
+function renderMainBoard(rows){
+  const tb=document.querySelector("#mbTable tbody");
+  tb.innerHTML="";
+  (rows||[]).slice(0,8).forEach(r=>{
+    const ms=(r.members||[]).filter(m=>MAIN_BOARD.test(m.code))
+      .sort((a,b)=>(b.streak-a.streak)||(b.pct-a.pct));
+    const chips=ms.slice(0,6).map(m=>{
+      const mid=(m.cap!==null&&m.cap>=100)?`·${m.cap.toFixed(0)}亿`:"";
+      return `<span class="mchip ${m.limit?"limit":(m.cap>=100?"mid":"")}">${m.name} ${m.code} ${m.pct>=0?"+":""}${fmt(m.pct,1)}% · ${roleOf(m)}${mid}</span>`;
+    }).join("")||'<span class="hint">主板无票，明天放弃这个题材</span>';
+    const midPick=ms.filter(m=>m.cap!==null&&m.cap>=100).sort((a,b)=>b.cap-a.cap)[0];
+    const tr=document.createElement("tr");
+    tr.innerHTML=`<td>${r.theme}</td><td><div class="mchips" style="margin:0">${chips}</div></td>
+      <td>${midPick?`<span class="mchip mid">${midPick.name} ${midPick.code}</span>`:"—"}</td>`;
+    tb.appendChild(tr);
+  });
+}
+
 function renderFb(fb){
   $("fbHint").textContent=`交易日 ${fb.date} · 首板 ${fb.total} 只（按成交额排序，先确认题材再看个股）`;
   const tb=document.querySelector("#fbTable tbody");
@@ -399,6 +427,7 @@ fetch("data/latest.json").then(r=>r.json()).then(d=>{
   $("foot").textContent=`生成时间：${d.generated_at} ｜ 每个工作日 17:00 自动重建`;
   renderScan(d);
   renderVerify(d.verify);
+  renderMainBoard(d.scan.rows);
   renderFb(d.first_board);
   renderPurple(d.purple);
 }).catch(e=>{

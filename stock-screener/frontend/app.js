@@ -113,6 +113,7 @@ function renderRadar(data, isVerify) {
   });
 
   renderVerdict(data, isVerify);
+  if (!isVerify) renderMainBoard(data.rows);
   const first = tbody.querySelector("tr");
   if (first) { first.classList.add("sel"); renderRadarDetail(data.rows[0], isVerify); }
 }
@@ -163,6 +164,28 @@ function renderRadarDetail(r, isVerify) {
 
 $("btnRadar").addEventListener("click", () => runRadar("scan"));
 $("btnRadarVerify").addEventListener("click", () => runRadar("verify"));
+
+/* ---------------- 主板可买 ---------------- */
+const MAIN_BOARD = /^(600|601|603|605|000|001|002|003)/;
+const roleOf = (m) => m.streak > 1 ? `${m.streak}连板` : (m.limit ? "涨停" : (m.first ? "首板" : "跟风"));
+
+function renderMainBoard(rows) {
+  const tbody = document.querySelector("#mbTable tbody");
+  tbody.innerHTML = "";
+  const list = (rows || []).slice(0, 8);
+  $("mbEmpty").classList.toggle("hidden", list.length > 0);
+  for (const r of list) {
+    const ms = (r.members || []).filter(m => MAIN_BOARD.test(m.code))
+      .sort((a, b) => (b.streak - a.streak) || (b.pct - a.pct));
+    const chips = ms.slice(0, 6).map(m => {
+      const mid = (m.cap !== null && m.cap >= 100) ? `·${m.cap.toFixed(0)}亿` : "";
+      return `<span class="mchip ${m.limit ? "limit" : (m.cap >= 100 ? "mid" : "")}">${m.name} ${m.code} ${m.pct >= 0 ? "+" : ""}${fmt(m.pct, 1)}% · ${roleOf(m)}${mid}</span>`;
+    }).join("") || '<span class="hint">主板无票，明天放弃这个题材</span>';
+    const midPick = ms.filter(m => m.cap !== null && m.cap >= 100).sort((a, b) => b.cap - a.cap)[0];
+    tbody.innerHTML += `<tr><td>${r.theme}</td><td><div class="mchips" style="margin:0">${chips}</div></td>
+      <td>${midPick ? `<span class="mchip mid">${midPick.name} ${midPick.code}</span>` : "—"}</td></tr>`;
+  }
+}
 
 /* ---------------- 首板池 ---------------- */
 async function loadFirstBoard() {
