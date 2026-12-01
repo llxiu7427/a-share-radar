@@ -442,6 +442,46 @@ function loadQuotes(codes){
   });
 }
 
+function thrOf(code){ return /^(300|301|688|689)/.test(code) ? 19.5 : 9.5; }
+const MAIN_RE=/^(600|601|603|605|000|001|002|003)/;
+
+function analyze(r,q){
+  const ms=(r.members||[]).filter(m=>q[m.code]);
+  const main=ms.filter(m=>MAIN_RE.test(m.code));
+  const limNow=ms.filter(m=>q[m.code].chg>=thrOf(m.code)-0.4);
+  const space=[...ms].sort((a,b)=>(b.streak-a.streak)||(b.pct-a.pct))[0];
+  const sb=q[space.code];
+  const prem=(sb&&sb.prev>0&&sb.open>0)?(sb.open/sb.prev-1)*100:null;
+  const firsts=ms.filter(m=>m.first||m.limit);
+  const keep=firsts.length?firsts.filter(m=>q[m.code].price>q[m.code].prev).length/firsts.length*100:null;
+  const bigs=[...ms].filter(m=>(m.cap||0)>=100).sort((a,b)=>(b.cap||0)-(a.cap||0));
+  const mid=bigs[0]||null;
+  const midChg=mid?q[mid.code].chg:null;
+  const avg=ms.length?ms.reduce((s,m)=>s+q[m.code].chg,0)/ms.length:0;
+  const pass=(prem!==null&&prem>=3?1:0)+(keep!==null&&keep>=40?1:0)+(midChg!==null&&midChg>=0?1:0);
+  // 延续性：涨停家数30 + 龙头25 + 中军20 + 留存15 + 平均10
+  let cont=0;
+  cont += limNow.length>=5?30:limNow.length>=3?22:limNow.length===2?14:limNow.length===1?8:0;
+  const st=space.streak||0;
+  const spaceLimit=sb&&sb.chg>=thrOf(space.code)-0.4;
+  cont += (st>=3&&spaceLimit)?25:st>=2?18:st>=1?10:5;
+  cont += midChg===null?0:(midChg>=3?20:midChg>0?12:0);
+  cont += keep===null?0:(keep>=80?15:keep>=60?10:keep>=40?5:0);
+  cont += avg>=5?10:avg>=3?7:avg>=1?3:0;
+  // 主板可买：score 排序，取最优
+  const cands=main.filter(m=>q[m.code].chg>-1).sort((a,b)=>(b.score||0)-(a.score||0));
+  const pick=(cands[0]&&(cands[0].score||0)>=50)?cands[0]:null;
+  let buy="";
+  if(pick){
+    const c=q[pick.code].chg;
+    if(c>=thrOf(pick.code)-0.4) buy="已封板：打板/回封再买，一字板放弃";
+    else if(c>=5) buy="已涨多：回踩分时均价再买，别追";
+    else if(c>=0) buy="现价/竞价买，止损 -5%";
+    else buy="等翻红再买";
+  }
+  return {r,ms,main,limNow,space,prem,keep,mid,midChg,avg,pass,cont,pick,buy};
+}
+
 function liveVerify(){
   const box=document.getElementById("liveBox");
   const btn=document.getElementById("btnLive");
@@ -451,41 +491,38 @@ function liveVerify(){
   rows.slice(0,10).forEach(r=>(r.members||[]).forEach(m=>codes.push(m.code)));
   loadQuotes(codes).then(q=>{
     btn.disabled=false; btn.textContent="⚡ 实时验证";
-    const res=[];
-    rows.slice(0,10).forEach(r=>{
-      const ms=r.members||[];
-      if(!ms.length) return;
-      const space=[...ms].sort((a,b)=>(b.streak-a.streak)||(b.pct-a.pct))[0];
-      const sb=q[space.code];
-      const prem=sb&&sb.prev>0&&sb.open>0?(sb.open/sb.prev-1)*100:null;
-      const firsts=ms.filter(m=>m.first||m.limit);
-      const keep=firsts.length?firsts.filter(m=>q[m.code]&&q[m.code].price>q[m.code].prev).length/firsts.length*100:null;
-      const bigs=ms.filter(m=>(m.cap||0)>=100);
-      const mid=bigs.sort((a,b)=>(b.cap||0)-(a.cap||0))[0];
-      const midChg=mid&&q[mid.code]?q[mid.code].chg:null;
-      const pass=(prem!==null&&prem>=3?1:0)+(keep!==null&&keep>=40?1:0)+(midChg!==null&&midChg>=0?1:0);
-      res.push({theme:r.theme,score:r.score,space,prem,keep,mid,midChg,pass});
-    });
-    res.sort((a,b)=>b.pass-a.pass||b.score-a.score);
-    const ok=res.filter(x=>x.pass>=3&&x.score>=50);
-    const f=(v,d=1)=>v===null?"—":v.toFixed(d);
+    const res=rows.slice(0,10).map(r=>analyze(r,q)).filter(x=>x.ms.length);
+    res.sort((a,b)=>b.pass-a.pass||b.cont-a.cont||b.r.score-a.r.score);
+    const f=(v,d=1)=>v===null||v===undefined?"—":v.toFixed(d);
+    const ok=res.filter(x=>x.pass>=3&&x.r.score>=50);
+    const best=[...res].sort((a,b)=>b.cont-a.cont)[0];
+    const contTxt=(c)=>c>=75?"强延续":c>=55?"中性":"弱延续";
+    const sizeOf=(c)=>c>=75?"6~8 成":c>=55?"3~5 成":"2 成（试仓）";
     box.classList.remove("hidden");
-    box.innerHTML=`<div class="verdict" style="margin-bottom:10px"><b>实时结论：</b>
-      ${ok.length?`<span class="act">${ok.map(x=>x.theme.split(" · ")[0]).join("、")} 验证 3/3 → 可上仓位 6~8 成</span>`
-                 :`没有题材达到 3/3 —— 今天按 2/3 试仓或空仓`}
-      <div class="sub">数据：腾讯实时行情 ｜ 开盘价≈竞价成交价，9:26 后最准</div></div>
-      <div class="tw"><table><thead><tr><th>题材</th><th>空间龙</th><th>竞价%</th><th>首板留存%</th><th>中军</th><th>中军涨跌%</th><th>验证</th></tr></thead><tbody>
-      ${res.map(x=>`<tr><td>${x.theme}</td><td>${x.space.name} ${x.space.code}</td>
+    box.innerHTML=`<div class="verdict" style="margin-bottom:10px">
+      <b>实时结论：</b>${ok.length?`<span class="act">${ok.map(x=>`${x.r.theme.split(" · ")[0]} 3/3·延续${x.cont}`).join("、")} → 仓位按延续性定</span>`
+        :`没有题材达到 3/3 —— 按 2/3 试仓，或空仓`}
+      <div class="sub">延续性最强：${best?best.r.theme.split(" · ")[0]+"（"+best.cont+" 分，"+contTxt(best.cont)+"）":"—"} ｜ 数据：腾讯实时，9:26 后最准</div></div>
+      <div class="tw"><table><thead><tr><th>题材</th><th>竞价%</th><th>留存%</th><th>中军</th><th>验证</th><th>延续性</th><th>首选（主板）</th></tr></thead><tbody>
+      ${res.map(x=>`<tr>
+        <td>${x.r.theme}</td>
         <td class="${(x.prem??0)>=0?"up":"down"}">${f(x.prem)}</td>
         <td>${f(x.keep,0)}</td>
-        <td>${x.mid?x.mid.name+" "+x.mid.code:"—"}</td>
-        <td class="${(x.midChg??0)>=0?"up":"down"}">${f(x.midChg)}</td>
-        <td><b>${x.pass}/3</b></td></tr>`).join("")}
-      </tbody></table></div>`;
+        <td>${x.mid?x.mid.name+" "+(x.midChg>=0?"+":"")+f(x.midChg):"—"}</td>
+        <td><b>${x.pass}/3</b></td>
+        <td>${x.cont} <span class="hint">${contTxt(x.cont)}</span></td>
+        <td>${x.pick?`${x.pick.name} ${x.pick.code} <b>${x.pick.grade}${x.pick.score}</b>`:"无 A/B 级主板票"}</td>
+      </tr>`).join("")}</tbody></table></div>
+      <div class="verdict" style="margin-top:10px">
+        <b>怎么买：</b>
+        ${ok.length?ok.map(x=>`<div style="margin:6px 0">▸ <b>${x.r.theme.split(" · ")[0]}</b>（延续 ${x.cont} 分）：`+
+            (x.pick?`首选 <b>${x.pick.name} ${x.pick.code}</b>（${x.pick.grade}${x.pick.score}，${(x.pick.cap||0).toFixed(0)}亿）— ${x.buy}；<b>仓位 ${sizeOf(x.cont)}</b>`:"这套题主板没有 A/B 级票，放弃")+`</div>`).join("")
+          :`<span class="hint">今天没有 3/3，不建仓；等明天竞价再看</span>`}
+      </div>`;
   }).catch(e=>{
     btn.disabled=false; btn.textContent="⚡ 实时验证";
     box.classList.remove("hidden");
-    box.innerHTML=`<div class="verdict err">实时行情拉取失败：${e.message}（可能是网络或行情源限制）</div>`;
+    box.innerHTML=`<div class="verdict err">实时行情拉取失败：${e.message}</div>`;
   });
 }
 
