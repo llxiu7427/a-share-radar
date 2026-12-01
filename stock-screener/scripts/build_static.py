@@ -16,7 +16,7 @@ from pathlib import Path
 BASE = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(BASE))
 
-from backend import config, pools, purple, radar  # noqa: E402
+from backend import config, pools, purple, radar, watch  # noqa: E402
 
 os.environ.setdefault("SECTORS_OFFLINE", "1")   # 构建只用仓库里的板块快照，不联网抓东财
 
@@ -37,6 +37,7 @@ def main():
         ver = None
     fb = pools.first_board_pool(config.DB_PATH, limit=40)
     pp = purple.scan(config.DB_PATH)
+    wg = watch.scan(config.DB_PATH)
 
     payload = {
         "generated_at": time.strftime("%Y-%m-%d %H:%M"),
@@ -47,6 +48,7 @@ def main():
                    if ver else None),
         "first_board": fb,
         "purple": pp,
+        "watch": wg,
     }
     with open(out / "data" / "latest.json", "w", encoding="utf-8") as fp:
         json.dump(payload, fp, ensure_ascii=False, separators=(",", ":"))

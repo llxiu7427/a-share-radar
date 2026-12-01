@@ -255,6 +255,13 @@ footer { max-width: 1220px; margin: 14px auto 0; padding: 0 22px; color: var(--m
         <thead><tr><th>代码</th><th>名称</th><th>涨幅%</th><th>成交额(亿)</th><th>量比</th><th>突破60日高</th></tr></thead>
         <tbody></tbody></table></div>
     </div>
+    <div class="card">
+      <h2>关注池 · PCB 小票圈</h2>
+      <div class="hint" id="wtHint" style="margin-bottom:8px">同圈 18 只，看谁涨停、谁掉队、龙头换没换</div>
+      <div class="tw" style="max-height:420px;overflow-y:auto"><table id="wtTable">
+        <thead><tr><th>名称</th><th>市场</th><th>涨幅%</th><th>连板</th><th>5日%</th><th>20日%</th><th>60日位置</th><th>成交额(亿)</th></tr></thead>
+        <tbody></tbody></table></div>
+    </div>
   </section>
 
   <section id="panePurple" class="hidden" style="display:flex;flex-direction:column;gap:14px">
@@ -482,6 +489,27 @@ function liveVerify(){
   });
 }
 
+function renderWatch(w){
+  if(!w) return;
+  const leader=w.leader?`${w.leader.name}${w.leader.streak>1?"（"+w.leader.streak+"连板）":""}`:"—";
+  document.getElementById("wtHint").textContent=
+    `${w.date} · 涨停 ${w.limit}（昨日 ${w.prev_limit}）｜ 红盘 ${w.up}/${w.n} ｜ 平均 ${w.avg>=0?"+":""}${w.avg}% ｜ 龙头 ${leader}`+
+    (w.drop&&w.drop.length?` ｜ 掉队 ${w.drop.join("、")}`:"");
+  const tb=document.querySelector("#wtTable tbody");
+  tb.innerHTML="";
+  (w.rows||[]).forEach(r=>{
+    const tr=document.createElement("tr");
+    tr.innerHTML=`<td>${r.name} <span class="hint">${r.code}</span></td><td>${r.market}</td>
+      <td class="${r.pct>=0?"up":"down"}">${r.pct>=0?"+":""}${fmt(r.pct,1)}</td>
+      <td>${r.streak>1?r.streak+"连板":(r.limit?"涨停":"")}</td>
+      <td class="${(r.r5??0)>=0?"up":"down"}">${fmt(r.r5,1)}</td>
+      <td class="${(r.r20??0)>=0?"up":"down"}">${fmt(r.r20,1)}</td>
+      <td>${r.pos===null?"—":r.pos+"%"}</td>
+      <td>${fmt(r.amount,1)}</td>`;
+    tb.appendChild(tr);
+  });
+}
+
 function renderPurple(pp){
   const g=pp.gate;
   const gtxt=g?(g.on?"闸门打开":"闸门关闭"):"指数数据未取到";
@@ -514,6 +542,7 @@ fetch("data/latest.json").then(r=>r.json()).then(d=>{
   renderVerify(d.verify);
   renderMainBoard(d.scan.rows);
   renderFb(d.first_board);
+  renderWatch(d.watch);
   renderPurple(d.purple);
   if(new URLSearchParams(location.search).get("live")==="1") setTimeout(liveVerify,200);
 }).catch(e=>{

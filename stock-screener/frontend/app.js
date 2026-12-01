@@ -217,6 +217,30 @@ async function loadFirstBoard() {
   } catch (e) { toast("首板池加载失败：" + e.message, true); }
 }
 
+/* ---------------- 关注池 ---------------- */
+async function loadWatch() {
+  try {
+    const d = await api("/api/watch?key=pcb_small");
+    const tbody = document.querySelector("#wtTable tbody");
+    tbody.innerHTML = "";
+    $("wtEmpty").classList.toggle("hidden", d.rows.length > 0);
+    const leader = d.leader ? `${d.leader.name}${d.leader.streak > 1 ? "（" + d.leader.streak + "连板）" : ""}` : "—";
+    $("wtHint").textContent = `${d.date} · 涨停 ${d.limit}（昨日 ${d.prev_limit}）｜ 红盘 ${d.up}/${d.n} ｜ 平均 ${d.avg >= 0 ? "+" : ""}${d.avg}% ｜ 龙头 ${leader}` + (d.drop.length ? ` ｜ 掉队 ${d.drop.join("、")}` : "");
+    for (const r of d.rows) {
+      const tr = document.createElement("tr");
+      tr.innerHTML = `<td>${r.name} <span class="hint">${r.code}</span></td><td>${r.market}</td>
+        <td class="${r.pct >= 0 ? "up" : "down"}">${r.pct >= 0 ? "+" : ""}${fmt(r.pct, 1)}</td>
+        <td>${r.streak > 1 ? r.streak + "连板" : (r.limit ? "涨停" : "")}</td>
+        <td class="${(r.r5 ?? 0) >= 0 ? "up" : "down"}">${fmt(r.r5, 1)}</td>
+        <td class="${(r.r20 ?? 0) >= 0 ? "up" : "down"}">${fmt(r.r20, 1)}</td>
+        <td>${r.pos === null ? "—" : r.pos + "%"}</td>
+        <td>${fmt(r.amount, 1)}</td>`;
+      tr.addEventListener("click", () => openDrawer(r.code, r.name, `${r.pct >= 0 ? "+" : ""}${fmt(r.pct, 1)}%`));
+      tbody.appendChild(tr);
+    }
+  } catch (e) { toast("关注池加载失败：" + e.message, true); }
+}
+
 /* ---------------- 紫气东来 ---------------- */
 const ppCls = { buy: "tg-buy", "blocked": "tg-wait", wait: "tg-wait", sell: "tg-sell", watch: "tg-watch" };
 
@@ -369,6 +393,7 @@ $("btnSyncFull").addEventListener("click", () => startSync(true));
 (async function init() {
   await refreshMeta();
   loadFirstBoard();
+  loadWatch();
   try {
     const st = await api("/api/sync/status");
     setSyncUI(st);

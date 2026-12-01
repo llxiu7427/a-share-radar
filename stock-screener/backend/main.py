@@ -3,7 +3,7 @@ from fastapi import Body, FastAPI, HTTPException
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 
-from . import config, pools, purple, radar, screening, store, sync
+from . import config, pools, purple, radar, screening, store, sync, watch
 
 app = FastAPI(title="见龙在田 · 紫气东来", version="2.0.0")
 
@@ -69,6 +69,14 @@ def api_first_board(limit: int = 30):
 
 
 # ---------------------------------------------------------------- 紫气东来
+
+@app.get("/api/watch")
+def api_watch(key: str = "pcb_small"):
+    try:
+        return watch.scan(config.DB_PATH, key)
+    except (ValueError, FileNotFoundError) as e:
+        raise HTTPException(status_code=400, detail=str(e)) from e
+
 
 @app.get("/api/purple")
 def api_purple():
