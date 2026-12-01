@@ -487,6 +487,12 @@ function liveVerify(){
   const btn=document.getElementById("btnLive");
   btn.disabled=true; btn.textContent="拉行情中…";
   const rows=(DATA&&DATA.scan&&DATA.scan.rows)||[];
+  const today=new Date().toLocaleDateString("sv-SE");
+  const sameDay=DATA&&DATA.trade_date===today;
+  const warn=sameDay?`<div class="verdict" style="border-color:#ffd08a;margin-bottom:10px">
+      <b>⚠ 注意：</b>当前榜单是<b>今天（${DATA.trade_date}）盘中</b>重构的，不构成"次日验证"——
+      今天的题材要等<b>今晚 17:00 收盘后</b>构建，明早 9:26 再看才是真正的次日验证。
+      <div class="sub">下面的数字只能当"今天盘中强度"参考，不能当买入信号。</div></div>`:"";
   const codes=[];
   rows.slice(0,10).forEach(r=>(r.members||[]).forEach(m=>codes.push(m.code)));
   loadQuotes(codes).then(q=>{
@@ -499,9 +505,9 @@ function liveVerify(){
     const contTxt=(c)=>c>=75?"强延续":c>=55?"中性":"弱延续";
     const sizeOf=(c)=>c>=75?"6~8 成":c>=55?"3~5 成":"2 成（试仓）";
     box.classList.remove("hidden");
-    box.innerHTML=`<div class="verdict" style="margin-bottom:10px">
-      <b>实时结论：</b>${ok.length?`<span class="act">${ok.map(x=>`${x.r.theme.split(" · ")[0]} 3/3·延续${x.cont}`).join("、")} → 仓位按延续性定</span>`
-        :`没有题材达到 3/3 —— 按 2/3 试仓，或空仓`}
+    box.innerHTML=warn+`<div class="verdict" style="margin-bottom:10px">
+      <b>${sameDay?"同日盘中参考":"实时结论"}：</b>${ok.length&&!sameDay?`<span class="act">${ok.map(x=>`${x.r.theme.split(" · ")[0]} 3/3·延续${x.cont}`).join("、")} → 仓位按延续性定</span>`
+        :(sameDay?"今天盘中还没有到收盘，等明早再验":"没有题材达到 3/3 —— 按 2/3 试仓，或空仓")}
       <div class="sub">延续性最强：${best?best.r.theme.split(" · ")[0]+"（"+best.cont+" 分，"+contTxt(best.cont)+"）":"—"} ｜ 数据：腾讯实时，9:26 后最准</div></div>
       <div class="tw"><table><thead><tr><th>题材</th><th>竞价%</th><th>留存%</th><th>中军</th><th>验证</th><th>延续性</th><th>首选（主板）</th></tr></thead><tbody>
       ${res.map(x=>`<tr>
@@ -513,7 +519,7 @@ function liveVerify(){
         <td>${x.cont} <span class="hint">${contTxt(x.cont)}</span></td>
         <td>${x.pick?`${x.pick.name} ${x.pick.code} <b>${x.pick.grade}${x.pick.score}</b>`:"无 A/B 级主板票"}</td>
       </tr>`).join("")}</tbody></table></div>
-      <div class="verdict" style="margin-top:10px">
+      <div class="verdict ${sameDay?"hidden":""}" style="margin-top:10px">
         <b>怎么买：</b>
         ${ok.length?ok.map(x=>`<div style="margin:6px 0">▸ <b>${x.r.theme.split(" · ")[0]}</b>（延续 ${x.cont} 分）：`+
             (x.pick?`首选 <b>${x.pick.name} ${x.pick.code}</b>（${x.pick.grade}${x.pick.score}，${(x.pick.cap||0).toFixed(0)}亿）— ${x.buy}；<b>仓位 ${sizeOf(x.cont)}</b>`:"这套题主板没有 A/B 级票，放弃")+`</div>`).join("")
