@@ -206,6 +206,7 @@ footer { max-width: 1220px; margin: 14px auto 0; padding: 0 22px; color: var(--m
     <span class="sub">见龙在田 · 紫气东来 —— 主线打板 + 低吸波段</span>
   </div>
   <div class="meta" id="meta" style="margin-left:auto">加载中…</div>
+  <button id="btnRefresh" title="重新拉取最新数据" style="border:0.5px solid rgba(60,60,67,.2);background:#fff;border-radius:9px;padding:5px 10px;font-size:12.5px;cursor:pointer">🔄 刷新</button>
 </header>
 <main>
   <div class="tabs">
@@ -576,8 +577,21 @@ function renderPurple(pp){
 
 let DATA=null;
 document.getElementById("btnLive").addEventListener("click",liveVerify);
+document.getElementById("btnRefresh").addEventListener("click",()=>loadData(true));
 
-fetch("data/latest.json").then(r=>r.json()).then(d=>{
+async function loadData(bust){
+  const meta=document.getElementById("meta");
+  if(bust) meta.textContent="刷新中…";
+  try{
+    const r=await fetch("data/latest.json?t="+Date.now());
+    const d=await r.json();
+    renderAll(d);
+  }catch(e){
+    meta.innerHTML=`<span class="err">数据加载失败：${e.message}</span>`;
+  }
+}
+
+function renderAll(d){
   DATA=d;
   $("meta").textContent=`交易日 ${d.trade_date} · 消息级别 ${d.msg} · 生成于 ${d.generated_at}`;
   $("foot").textContent=`生成时间：${d.generated_at} ｜ 每个工作日 17:00 自动重建`;
@@ -588,9 +602,9 @@ fetch("data/latest.json").then(r=>r.json()).then(d=>{
   renderWatch(d.watch);
   renderPurple(d.purple);
   if(new URLSearchParams(location.search).get("live")==="1") setTimeout(liveVerify,200);
-}).catch(e=>{
-  $("meta").innerHTML=`<span class="err">数据加载失败：${e.message}</span>`;
-});
+}
+
+loadData(false);
 </script>
 </body>
 </html>
