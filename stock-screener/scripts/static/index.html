@@ -196,6 +196,7 @@ footer { max-width: 1220px; margin: 14px auto 0; padding: 0 22px; color: var(--m
 .err { color: #d70015; }
 .verdict .lg { vertical-align: 1px; }
 
+.lb{font-size:11px;color:#c93400;font-weight:500}
 </style>
 </head>
 <body>
@@ -395,15 +396,53 @@ function renderMainBoard(rows){
     ms=ms.filter(m=>(m.score||0)>=50);
     const chips=ms.slice(0,6).map(m=>{
       const cap=(m.cap!==null&&m.cap>=100)?`·${m.cap.toFixed(0)}亿`:"";
-      return `<span class="mchip ${gradeCls2(m.grade)}"><b>${m.grade}${m.score}</b> ${m.name} ${m.code} ${m.pct>=0?"+":""}${fmt(m.pct,1)}% · ${roleOf(m)}${cap}</span>`;
+      return `<span class="mchip ${gradeCls2(m.grade)}" data-code="${m.code}"><b>${m.grade}${m.score}</b> ${m.name} ${m.code} ${m.pct>=0?"+":""}${fmt(m.pct,1)}% · ${roleOf(m)}${cap}<span class="lb"></span></span>`;
     }).join("")||'<span class="hint">主板无票 / 全部 D 级 —— 明天放弃这个题材</span>';
     const more=hidden?`<span class="hint">（另有 ${hidden} 只 D 级已隐藏）</span>`:"";
     const midPick=ms.filter(m=>m.cap!==null&&m.cap>=100).sort((a,b)=>b.cap-a.cap)[0];
     const tr=document.createElement("tr");
     tr.innerHTML=`<td>${r.theme}</td><td><div class="mchips" style="margin:0">${chips}${more}</div></td>
-      <td>${midPick?`<span class="mchip mid">${midPick.name} ${midPick.code}</span>`:"—"}</td>`;
+      <td ${midPick?`data-mid="${midPick.code}"`:""}>${midPick?`<span class="mchip mid">${midPick.name} ${midPick.code}</span><span class="lb"></span>`:"—"}</td>`;
     tb.appendChild(tr);
   });
+  enrichMainBoard();
+}
+
+function loadFlow(code){
+  return new Promise(res=>{
+    const cb="cbF"+Math.random().toString(36).slice(2,9);
+    window[cb]=(d)=>{
+      let s5=0;
+      try{ (d.data.klines||[]).slice(-5).forEach(x=>{ s5+=parseFloat(x.split(",")[1])/1e8; }); }catch(e){}
+      res(s5);
+    };
+    const sc=document.createElement("script");
+    const mk=code.startsWith("6")?"1.":"0.";
+    sc.src=`https://push2.eastmoney.com/api/qt/stock/fflow/kline/get?secid=${mk}${code}&fields1=f1,f2,f3,f7&fields2=f51,f52,f53,f54,f55,f56&klt=101&lmt=6&cb=${cb}`;
+    sc.onerror=()=>res(null);
+    document.head.appendChild(sc);
+  });
+}
+
+async function enrichMainBoard(){
+  const chips=[...document.querySelectorAll("#mbTable .mchip[data-code]")];
+  if(!chips.length) return;
+  const codes=[...new Set(chips.map(c=>c.dataset.code))];
+  try{
+    const q=await loadQuotes(codes);
+    chips.forEach(el=>{
+      const x=q[el.dataset.code]; const lb=el.querySelector(".lb");
+      if(x&&lb) lb.textContent=` 量${x.vr.toFixed(1)}`;
+    });
+  }catch(e){}
+  const mids=[...document.querySelectorAll("#mbTable td[data-mid]")];
+  for(const td of mids.slice(0,8)){
+    try{
+      const v=await loadFlow(td.dataset.mid);
+      const lb=td.querySelector(".lb");
+      if(v!==null&&lb) lb.textContent=` 主力5日 ${v>=0?"+":""}${v.toFixed(2)}亿`;
+    }catch(e){}
+  }
 }
 
 function renderFb(fb){
@@ -437,7 +476,7 @@ function loadQuotes(codes){
       const raw=window["v_"+symOf(c)];
       if(!raw) continue;
       const f=raw.split("~");
-      out[c]={price:+f[3], prev:+f[4], open:+f[5], chg:+f[32]};
+      out[c]={price:+f[3], prev:+f[4], open:+f[5], chg:+f[32], vr:(f[49]?+f[49]:0)};
     }
     return out;
   });
