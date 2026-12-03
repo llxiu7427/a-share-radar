@@ -90,9 +90,28 @@ def gate_state(conn):
         return None
 
 
+def breadth_state(conn, threshold=55.0):
+    """市场宽度：站上 20 日线的股票占比。回测显示比指数均线更适合当紫气东来的闸门。"""
+    try:
+        df = pd.read_sql_query(
+            "SELECT code,date,close FROM daily WHERE date >= "
+            "(SELECT date FROM (SELECT DISTINCT date FROM daily ORDER BY date DESC LIMIT 40) ORDER BY date ASC LIMIT 1)",
+            conn)
+        p = df.pivot_table(index="date", columns="code", values="close")
+        if len(p) < 21:
+            return None
+        ma20 = p.rolling(20).mean()
+        b = float((p.iloc[-1] > ma20.iloc[-1]).mean() * 100)
+        return {"value": round(b, 1), "on": b >= threshold,
+                "threshold": threshold, "date": str(p.index[-1])}
+    except Exception:                                        # noqa: BLE001
+        return None
+
+
 def scan(db_path, codes=None):
     conn = sqlite3.connect(db_path)
     gate = gate_state(conn)
+    breadth = breadth_state(conn)
     rows = []
     for code, c in CARDS.items():
         if codes and code not in codes:
@@ -116,7 +135,7 @@ def scan(db_path, codes=None):
 
         bA, bD = pos <= c["b_pos"], dry <= c["b_dry"]
         s_hit = pos >= c["s_pos"] or last >= s_px * 0.98
-        on = bool(gate and gate["on"])
+        on = bool((breadth or {}).get("on")) if breadth else bool(gate and gate["on"])
         if c["grp"] in ("观", "险"):
             act, level = "只跟踪", "watch"
         elif s_hit:
@@ -146,6 +165,6 @@ def scan(db_path, codes=None):
     conn.close()
     order = {"buy": 0, "blocked": 1, "wait": 2, "sell": 3, "watch": 4}
     rows.sort(key=lambda r: (order.get(r.get("level"), 9), r["grp"], r["name"]))
-    return {"gate": gate, "rows": rows,
+    return {"gate": gate, "breadth": breadth, "rows": rows,
             "buy_count": sum(1 for r in rows if r.get("level") == "buy"),
             "sell_count": sum(1 for r in rows if r.get("level") == "sell")}

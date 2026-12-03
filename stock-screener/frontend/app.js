@@ -251,10 +251,13 @@ async function loadPurple() {
     const g = d.gate;
     const gtxt = g ? (g.on ? "闸门打开" : "闸门关闭") : "指数数据未取到";
     const gcls = g ? (g.on ? "g1" : "g3") : "g3";
-    $("ppGate").innerHTML = `<b>大盘闸：</b>中证1000 ${g ? fmt(g.index, 0) : "—"} / 26周线 ${g ? fmt(g.ma26, 0) : "—"}
-      → <span class="lg ${gcls}">${gtxt}</span>
-      <span class="act">${g && g.on ? "可以做买点信号" : "空仓，所有买点信号一律不做"}</span>
-      <div class="sub">${g && g.date ? "指数数据 " + g.date : ""} ｜ 今日买点 ${d.buy_count} 个、S点 ${d.sell_count} 个</div>`;
+    const b = d.breadth;
+    const btxt = b ? `市场宽度 ${b.value}%（阈值 ${b.threshold}%）` : "市场宽度未取到";
+    const bcls = b ? (b.on ? "g1" : "g3") : "g3";
+    const bon = b ? b.on : false;
+    $("ppGate").innerHTML = `<b>大盘闸：</b>${btxt} → <span class="lg ${bcls}">${bon ? "闸门打开" : "闸门关闭"}</span>
+      <span class="act">${bon ? "可以做买点信号" : "空仓，所有买点信号一律不做"}</span>
+      <div class="sub">参考：中证1000 ${g ? fmt(g.index, 0) : "—"} / 26周线 ${g ? fmt(g.ma26, 0) : "—"}${b && b.date ? " ｜ 宽度数据 " + b.date : ""} ｜ 今日买点 ${d.buy_count} 个、S点 ${d.sell_count} 个</div>`;
 
     const tbody = document.querySelector("#ppTable tbody");
     tbody.innerHTML = "";
