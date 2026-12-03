@@ -11,6 +11,8 @@ Purple AI —— 两个 A 股模型，一套网页，一个小站。
 
 ![界面](assets/static-site.png)
 
+> 交易与工具的既定共识见 [共识备忘.md](共识备忘.md)。
+
 ## 在线站点（GitHub Pages）
 
 每天北京时间 17:00 自动重建：
