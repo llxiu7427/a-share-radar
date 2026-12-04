@@ -673,7 +673,10 @@ function renderActionFeilong(cands){
   const el=document.getElementById("actFeilong"), tg=document.getElementById("tagFeilong");
   if(cands && cands.length){
     const x=cands[0];
-    el.innerHTML=`<span class="big">明天打：${x.n} ${x.c}（${x.lbc}板）</span><div class="actsub">封单 ${(x.fund/1e8).toFixed(1)} 亿 · 板块涨停 ${x.h} 只 · 9:25 竞价高开 0~5% 挂涨停价，一字板放弃 · 单票 ≤10%，后天开盘卖</div>`;
+    const rest=cands.slice(1,4).map(y=>`${y.n} ${y.c}（${y.lbc}板）`).join("、");
+    el.innerHTML=`<span class="big">明天打：${x.n} ${x.c}（${x.lbc}板）</span>`
+      +(rest?`<div class="actsub">备选：${rest}</div>`:"")
+      +`<div class="actsub">封单 ${(x.fund/1e8).toFixed(1)} 亿 · 板块涨停 ${x.h} 只 · 9:25 竞价高开 0~5% 挂涨停价，一字板放弃 · 单票 ≤10%，后天开盘卖</div>`;
     tg.className="acttag tag-buy"; tg.textContent="飞龙在天 · 有候选";
   }else{
     el.innerHTML=`<span class="big">没有可打的板</span><div class="actsub">今天没有『连板≥2 + 9:35 前封 + 板块涨停≥3』的票</div>`;
