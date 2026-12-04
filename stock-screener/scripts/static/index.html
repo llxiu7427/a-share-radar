@@ -258,6 +258,15 @@ footer { max-width: 1220px; margin: 14px auto 0; padding: 0 22px; color: var(--m
         <tbody></tbody></table></div>
     </div>
     <div class="card">
+      <h2>打板池 · 二进三以上</h2>
+      <div class="hint" id="bpHint">连板≥2、9:35 前封板、板块涨停≥3 —— 只在封死时打，次日竞价卖</div>
+      <div class="tw" style="max-height:360px;overflow-y:auto"><table id="bpTable">
+        <thead><tr><th>连板</th><th>名称</th><th>代码</th><th>封单(亿)</th><th>首封</th><th>板块</th><th>板块涨停</th></tr></thead>
+        <tbody></tbody></table></div>
+      <div class="hint" id="bpNote" style="margin-top:8px"></div>
+    </div>
+
+    <div class="card">
       <h2>关注池 · PCB 小票圈</h2>
       <div class="hint" id="wtHint" style="margin-bottom:8px">同圈 18 只，看谁涨停、谁掉队、龙头换没换</div>
       <div class="tw" style="max-height:420px;overflow-y:auto"><table id="wtTable">
@@ -572,6 +581,38 @@ function liveVerify(){
   });
 }
 
+
+function loadBoardPool(){
+  const ymd=((DATA&&DATA.trade_date)||"").replace(/-/g,"");
+  const hint=document.getElementById("bpHint"), note=document.getElementById("bpNote");
+  const cb="cbZT"+Math.random().toString(36).slice(2,9);
+  window[cb]=function(d){
+    try{
+      const pool=(d&&d.data&&d.data.pool)||[];
+      const heat={}; pool.forEach(x=>{heat[x.hybk]=(heat[x.hybk]||0)+1;});
+      const all=pool.filter(x=>x.lbc>=2 && x.fbt<=93500 && /^(600|601|603|605|000|001|002|003)/.test(x.c))
+                    .map(x=>Object.assign({},x,{h:heat[x.hybk]||1}))
+                    .sort((a,b)=>b.lbc-a.lbc||b.h-a.h||b.fund-a.fund);
+      const strict=all.filter(x=>x.h>=3);
+      hint.textContent=`${ymd.slice(0,4)}-${ymd.slice(4,6)}-${ymd.slice(6)} · 涨停 ${pool.length} 只（昨日参考）｜连板≥2 且 9:35 前封 ${all.length} 只｜板块≥3 只涨停的 ${strict.length} 只`;
+      const tb=document.querySelector("#bpTable tbody"); tb.innerHTML="";
+      all.forEach(x=>{
+        const hh=String(x.fbt).padStart(6,"0");
+        const tr=document.createElement("tr");
+        tr.innerHTML=`<td>${x.lbc}板</td><td>${x.n}</td><td>${x.c}</td><td>${(x.fund/1e8).toFixed(1)}</td>
+          <td>${hh.slice(0,2)}:${hh.slice(2,4)}</td><td>${x.hybk||"-"}</td>
+          <td class="${x.h>=3?"up":""}">${x.h}</td>`;
+        tb.appendChild(tr);
+      });
+      note.textContent=strict.length?("严格候选："+strict.map(x=>x.n+"("+x.lbc+"板)").join("、")+" —— 次日竞价高开 0~5% 挂单打板，一字板放弃"):"今天没有满足『板块≥3 只涨停』的严格候选，建议空仓";
+    }catch(e){ hint.textContent="打板池加载失败："+e.message; }
+  };
+  const sc=document.createElement("script");
+  sc.src=`https://push2ex.eastmoney.com/getTopicZTPool?ut=7eea3edcaed734bea9cbfc24409ed989&dpt=wz.ztzt&Pageindex=0&pagesize=400&sort=fbt%3Aasc&date=${ymd}&cb=${cb}`;
+  sc.onerror=()=>{ hint.textContent="打板池接口不可用（东财限流）"; };
+  document.head.appendChild(sc);
+}
+
 function renderWatch(w){
   if(!w) return;
   const leader=w.leader?`${w.leader.name}${w.leader.streak>1?"（"+w.leader.streak+"连板）":""}`:"—";
@@ -642,6 +683,7 @@ function renderAll(d){
   renderMainBoard(d.scan.rows);
   renderFb(d.first_board);
   renderWatch(d.watch);
+  loadBoardPool();
   renderPurple(d.purple);
   if(new URLSearchParams(location.search).get("live")==="1") setTimeout(liveVerify,200);
 }
