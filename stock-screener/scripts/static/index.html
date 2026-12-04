@@ -197,6 +197,16 @@ footer { max-width: 1220px; margin: 14px auto 0; padding: 0 22px; color: var(--m
 .verdict .lg { vertical-align: 1px; }
 
 .lb{font-size:11px;color:#c93400;font-weight:500}
+.actcard{background:#fff;border-radius:18px;padding:18px 20px;box-shadow:0 1px 2px rgba(0,0,0,.04);margin-bottom:14px}
+.acthead{font-size:13px;color:#8e8e93;margin-bottom:6px}
+.actrow{display:flex;align-items:flex-start;gap:10px;padding:12px 0;border-top:1px solid rgba(60,60,67,.1)}
+.actrow:first-of-type{border-top:none}
+.acttag{flex:0 0 auto;font-size:11px;font-weight:600;padding:3px 8px;border-radius:7px;margin-top:2px}
+.tag-on{background:#e8f8ee;color:#1c8a4b}.tag-off{background:#f2f2f7;color:#8e8e93}.tag-buy{background:#efe7fd;color:#7c3aed}
+.actbody{font-size:15px;line-height:1.55;color:#1c1c1e}
+.actbody b{font-weight:600}
+.actbody .big{font-size:17px}
+.actsub{font-size:12.5px;color:#8e8e93;margin-top:2px}
 </style>
 </head>
 <body>
@@ -210,6 +220,13 @@ footer { max-width: 1220px; margin: 14px auto 0; padding: 0 22px; color: var(--m
   <button id="btnRefresh" title="重新拉取最新数据" style="border:0.5px solid rgba(60,60,67,.2);background:#fff;border-radius:9px;padding:5px 10px;font-size:12.5px;cursor:pointer">🔄 刷新</button>
 </header>
 <main>
+  <div class="actcard" id="actionCard">
+    <div class="acthead">今日操作 · <span id="actDate">—</span>（先说做什么，再看分析）</div>
+    <div class="actrow"><span class="acttag tag-off" id="tagDragon">见龙在田</span><div class="actbody" id="actDragon">加载中…</div></div>
+    <div class="actrow"><span class="acttag tag-off" id="tagPurple">紫气东来</span><div class="actbody" id="actPurple">加载中…</div></div>
+    <div class="actrow"><span class="acttag tag-off" id="tagFeilong">飞龙在天</span><div class="actbody" id="actFeilong">加载中…</div></div>
+  </div>
+
   <div class="tabs">
     <button class="tab on" data-pane="paneDragon">🐉 见龙在田</button>
     <button class="tab" data-pane="panePurple">🟣 紫气东来</button>
@@ -613,6 +630,7 @@ function loadBoardPool(){
           <td class="${x.h>=3?"up":""}">${x.h}</td>`;
         tb.appendChild(tr);
       });
+      renderActionFeilong(strict);
       note.textContent=strict.length?("严格候选："+strict.map(x=>x.n+"("+x.lbc+"板)").join("、")+" —— 次日竞价高开 0~5% 挂单打板，一字板放弃"):"今天没有满足『板块≥3 只涨停』的严格候选，建议空仓";
     }catch(e){ hint.textContent="打板池加载失败："+e.message; }
   };
@@ -620,6 +638,47 @@ function loadBoardPool(){
   sc.src=`https://push2ex.eastmoney.com/getTopicZTPool?ut=7eea3edcaed734bea9cbfc24409ed989&dpt=wz.ztzt&Pageindex=0&pagesize=400&sort=fbt%3Aasc&date=${ymd}&cb=${cb}`;
   sc.onerror=()=>{ hint.textContent="打板池接口不可用（东财限流）"; };
   document.head.appendChild(sc);
+}
+
+
+function renderAction(d){
+  const rows=(d&&d.scan&&d.scan.rows)||[];
+  document.getElementById("actDate").textContent=d.trade_date||"—";
+  // 见龙在田
+  const top=rows[0];
+  const ad=document.getElementById("actDragon"), td=document.getElementById("tagDragon");
+  if(top && top.score>=65){
+    const MAIN=/^(600|601|603|605|000|001|002|003)/;
+    const ab=(top.members||[]).filter(m=>MAIN.test(m.code)&&(m.score||0)>=65).sort((a,b)=>b.score-a.score)[0];
+    ad.innerHTML=`<span class="big">明天 9:26 验证「${top.theme.split(" · ")[0]}」</span><div class="actsub">${top.score}分 · 延续性待验证 · 若 3/3 则买 ${ab?`<b>${ab.name} ${ab.code}</b>（${ab.grade}${ab.score}）`:"主板无A/B票"}，仓位 3~5 成，止损 -5%</div>`;
+    td.className="acttag tag-buy"; td.textContent="见龙在田 · 待验证";
+  }else{
+    ad.innerHTML=`<span class="big">不买新仓</span><div class="actsub">今天没有 65 分以上的主线，见龙在田空仓等</div>`;
+    td.className="acttag tag-off"; td.textContent="见龙在田 · 空仓";
+  }
+  // 紫气东来
+  const pp=d.purple||{}, b=pp.breadth;
+  const ap=document.getElementById("actPurple"), tp=document.getElementById("tagPurple");
+  const sigs=(pp.rows||[]).filter(r=>r.level==="blocked").map(r=>r.name).slice(0,4);
+  if(b && b.on){
+    ap.innerHTML=`<span class="big">闸门打开，可以建仓</span><div class="actsub">宽度 ${b.value}%（阈值 ${b.threshold}%）· 首选：${sigs.length?sigs.join("、"):"—"}，各 20% 仓，跌破 4 周线减半</div>`;
+    tp.className="acttag tag-buy"; tp.textContent="紫气东来 · 可买";
+  }else{
+    ap.innerHTML=`<span class="big">空仓</span><div class="actsub">宽度 ${b?b.value:"?"}%（需 ≥${b?b.threshold:55}%，差 ${b?(b.threshold-b.value).toFixed(1):"?"} 个点）· ${sigs.length?sigs.length+" 只票信号成立只差闸门":"暂无信号"}</div>`;
+    tp.className="acttag tag-off"; tp.textContent="紫气东来 · 空仓";
+  }
+}
+
+function renderActionFeilong(cands){
+  const el=document.getElementById("actFeilong"), tg=document.getElementById("tagFeilong");
+  if(cands && cands.length){
+    const x=cands[0];
+    el.innerHTML=`<span class="big">明天打：${x.n} ${x.c}（${x.lbc}板）</span><div class="actsub">封单 ${(x.fund/1e8).toFixed(1)} 亿 · 板块涨停 ${x.h} 只 · 9:25 竞价高开 0~5% 挂涨停价，一字板放弃 · 单票 ≤10%，后天开盘卖</div>`;
+    tg.className="acttag tag-buy"; tg.textContent="飞龙在天 · 有候选";
+  }else{
+    el.innerHTML=`<span class="big">没有可打的板</span><div class="actsub">今天没有『连板≥2 + 9:35 前封 + 板块涨停≥3』的票</div>`;
+    tg.className="acttag tag-off"; tg.textContent="飞龙在天 · 无候选";
+  }
 }
 
 function renderWatch(w){
@@ -692,6 +751,7 @@ function renderAll(d){
   renderMainBoard(d.scan.rows);
   renderFb(d.first_board);
   renderWatch(d.watch);
+  renderAction(d);
   loadBoardPool();
   renderPurple(d.purple);
   if(new URLSearchParams(location.search).get("live")==="1") setTimeout(liveVerify,200);
