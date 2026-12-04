@@ -213,6 +213,7 @@ footer { max-width: 1220px; margin: 14px auto 0; padding: 0 22px; color: var(--m
   <div class="tabs">
     <button class="tab on" data-pane="paneDragon">🐉 见龙在田</button>
     <button class="tab" data-pane="panePurple">🟣 紫气东来</button>
+    <button class="tab" data-pane="paneFeilong">🐲 飞龙在天</button>
   </div>
 
   <section id="paneDragon" style="display:flex;flex-direction:column;gap:14px">
@@ -258,20 +259,25 @@ footer { max-width: 1220px; margin: 14px auto 0; padding: 0 22px; color: var(--m
         <tbody></tbody></table></div>
     </div>
     <div class="card">
-      <h2>打板池 · 二进三以上</h2>
-      <div class="hint" id="bpHint">连板≥2、9:35 前封板、板块涨停≥3 —— 只在封死时打，次日竞价卖</div>
-      <div class="tw" style="max-height:360px;overflow-y:auto"><table id="bpTable">
-        <thead><tr><th>连板</th><th>名称</th><th>代码</th><th>封单(亿)</th><th>首封</th><th>板块</th><th>板块涨停</th></tr></thead>
-        <tbody></tbody></table></div>
-      <div class="hint" id="bpNote" style="margin-top:8px"></div>
-    </div>
-
-    <div class="card">
       <h2>关注池 · PCB 小票圈</h2>
       <div class="hint" id="wtHint" style="margin-bottom:8px">同圈 18 只，看谁涨停、谁掉队、龙头换没换</div>
       <div class="tw" style="max-height:420px;overflow-y:auto"><table id="wtTable">
         <thead><tr><th>名称</th><th>市场</th><th>涨幅%</th><th>连板</th><th>5日%</th><th>20日%</th><th>60日位置</th><th>成交额(亿)</th></tr></thead>
         <tbody></tbody></table></div>
+    </div>
+  </section>
+
+  <section id="paneFeilong" class="hidden" style="display:flex;flex-direction:column;gap:14px">
+    <div class="card">
+      <h2>飞龙在天 · 打板池（二进三以上）</h2>
+      <div class="hint" style="margin-bottom:10px">
+        只做二进三以上：连板≥2 + 9:35 前封板 + 板块涨停≥3。<b>封死才打，次日竞价卖，单票 ≤10%。</b>
+      </div>
+      <div class="hint" id="bpHint" style="margin-bottom:8px">加载中…</div>
+      <div class="tw" style="max-height:420px;overflow-y:auto"><table id="bpTable">
+        <thead><tr><th>连板</th><th>名称</th><th>代码</th><th>封单(亿)</th><th>首封</th><th>板块</th><th>板块涨停</th></tr></thead>
+        <tbody></tbody></table></div>
+      <div class="hint" id="bpNote" style="margin-top:10px"></div>
     </div>
   </section>
 
@@ -302,12 +308,15 @@ const passCount=(v)=>(v.premium>=3?1:0)+(v.keep>=40?1:0)+(v.mid_ok?1:0);
 
 document.querySelectorAll(".tab").forEach(t=>t.addEventListener("click",()=>{
   document.querySelectorAll(".tab").forEach(x=>x.classList.toggle("on",x===t));
-  $("paneDragon").classList.toggle("hidden",t.dataset.pane!=="paneDragon");
-  $("panePurple").classList.toggle("hidden",t.dataset.pane!=="panePurple");
+  ["paneDragon","panePurple","paneFeilong"].forEach(id=>{
+    const el=$(id); if(el) el.classList.toggle("hidden",t.dataset.pane!==id);
+  });
 }));
 const q=new URLSearchParams(location.search);
 if(q.get("tab")==="purple"){document.querySelectorAll(".tab").forEach(x=>x.classList.toggle("on",x.dataset.pane==="panePurple"));
   $("paneDragon").classList.add("hidden");$("panePurple").classList.remove("hidden");}
+if(q.get("tab")==="feilong"){document.querySelectorAll(".tab").forEach(x=>x.classList.toggle("on",x.dataset.pane==="paneFeilong"));
+  ["paneDragon","panePurple","paneFeilong"].forEach(id=>$(id).classList.toggle("hidden",id!=="paneFeilong"));}
 
 function membersHtml(r){
   const list=(r.members||[]).slice(0,20);
@@ -588,7 +597,7 @@ function loadBoardPool(){
   const cb="cbZT"+Math.random().toString(36).slice(2,9);
   window[cb]=function(d){
     try{
-      const pool=(d&&d.data&&d.data.pool)||[];
+      const pool=(function(){const seen={},out=[];(d&&d.data&&d.data.pool||[]).forEach(x=>{if(!seen[x.c]){seen[x.c]=1;out.push(x);}});return out;})();
       const heat={}; pool.forEach(x=>{heat[x.hybk]=(heat[x.hybk]||0)+1;});
       const all=pool.filter(x=>x.lbc>=2 && x.fbt<=93500 && /^(600|601|603|605|000|001|002|003)/.test(x.c))
                     .map(x=>Object.assign({},x,{h:heat[x.hybk]||1}))
