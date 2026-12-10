@@ -38,6 +38,7 @@ def main():
     fb = pools.first_board_pool(config.DB_PATH, limit=40)
     pp = purple.scan(config.DB_PATH)
     wg = watch.scan(config.DB_PATH)
+    wg2 = watch.scan(config.DB_PATH, "semi")
 
     payload = {
         "generated_at": time.strftime("%Y-%m-%d %H:%M"),
@@ -49,6 +50,7 @@ def main():
         "first_board": fb,
         "purple": pp,
         "watch": wg,
+        "watch_semi": wg2,
     }
     with open(out / "data" / "latest.json", "w", encoding="utf-8") as fp:
         json.dump(payload, fp, ensure_ascii=False, separators=(",", ":"))
