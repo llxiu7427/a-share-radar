@@ -1,0 +1,301 @@
+<!doctype html>
+<html lang="zh">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>持仓分析 · Purple AI</title>
+<style>
+:root{--bg:#f2f2f7;--card:#fff;--line:rgba(60,60,67,.12);--muted:#8e8e93;--purple:#7c3aed;--red:#c93400;--green:#1c8a4b}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);font-family:-apple-system,"PingFang SC",system-ui,sans-serif;color:#1c1c1e}
+.wrap{max-width:860px;margin:0 auto;padding:16px}
+.top{display:flex;align-items:center;gap:10px;margin:6px 0 14px}
+.logo{width:30px;height:30px;border-radius:9px;background:linear-gradient(135deg,#7c3aed,#a78bfa)}
+h1{font-size:19px;margin:0;font-weight:600}
+.sub{color:var(--muted);font-size:12.5px;margin-left:auto}
+.card{background:var(--card);border-radius:18px;padding:18px 20px;margin-bottom:14px;box-shadow:0 1px 2px rgba(0,0,0,.05)}
+.card h2{font-size:15px;margin:0 0 10px}
+.btn{border:0;border-radius:12px;padding:10px 16px;font-size:14px;font-weight:600;cursor:pointer;background:var(--purple);color:#fff}
+.btn.ghost{background:#efe7fd;color:var(--purple)}
+.btn:disabled{opacity:.5;cursor:default}
+input[type=password],input[type=text],input[type=number]{width:100%;padding:11px 13px;border-radius:12px;border:1px solid var(--line);font-size:15px;background:#fff}
+.hidden{display:none!important}
+table{width:100%;border-collapse:collapse;font-size:13px}
+th,td{padding:7px 6px;border-bottom:1px solid var(--line);text-align:right;white-space:nowrap}
+th:first-child,td:first-child{text-align:left}
+th{color:var(--muted);font-weight:500;font-size:12px}
+td input{width:70px;padding:4px 6px;font-size:13px;text-align:right;border:1px solid var(--line);border-radius:7px}
+.pill{display:inline-block;padding:2px 8px;border-radius:7px;font-size:11.5px;font-weight:600}
+.up{color:var(--red)}.down{color:var(--green)}
+.act{margin-top:8px;font-size:13.5px;font-weight:600;color:var(--purple);background:#efe7fd;padding:8px 12px;border-radius:12px}
+.meta{display:flex;gap:14px;flex-wrap:wrap;font-size:12.5px;color:var(--muted);margin-top:6px}
+.meta b{color:#1c1c1e}
+.nums{display:flex;gap:26px;flex-wrap:wrap}
+.nums span{display:block;color:var(--muted);font-size:12px}
+.nums b{font-size:21px}
+.note{font-size:12px;color:var(--muted);line-height:1.6}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="top">
+    <div class="logo"></div>
+    <h1>持仓分析</h1>
+    <div class="sub">上传截图 · 自动定位阶段 · 只在你浏览器里计算</div>
+  </div>
+
+  <!-- 登录 -->
+  <div class="card" id="gate">
+    <h2>请输入口令</h2>
+    <input type="password" id="pw" placeholder="口令" autocomplete="off">
+    <div style="margin-top:12px"><button class="btn" id="btnLogin">进入</button></div>
+    <div class="note" style="margin-top:10px">口令仅在本页校验，持仓数据不上传任何服务器。</div>
+  </div>
+
+  <!-- 上传 -->
+  <div class="card hidden" id="uploadCard">
+    <h2>上传券商持仓截图</h2>
+    <input type="file" id="file" accept="image/*">
+    <div class="note" style="margin-top:8px" id="ocrState">选图后自动识别，识别结果可手动修改。</div>
+    <div style="margin-top:12px"><button class="btn" id="btnParse" disabled>开始识别</button></div>
+    <img id="preview" class="hidden" style="max-width:100%;margin-top:12px;border-radius:12px">
+  </div>
+
+  <!-- 确认表 -->
+  <div class="card hidden" id="confirmCard">
+    <h2>确认识别结果</h2>
+    <div style="overflow-x:auto"><table id="tbl">
+      <thead><tr><th>名称</th><th>代码</th><th>股数</th><th>成本</th></tr></thead>
+      <tbody></tbody>
+    </table></div>
+    <div style="margin-top:12px;display:flex;gap:10px">
+      <button class="btn" id="btnAnalyze">生成看板</button>
+      <button class="btn ghost" id="btnAdd">+ 加一行</button>
+    </div>
+  </div>
+
+  <div id="out"></div>
+
+  <div class="card hidden" id="footNote">
+    <div class="note">
+      阶段判定规则：偏离 MA20 &gt;30% 且放量 → 出货；偏离 &gt;15% 且 5 日涨 &gt;10% → 拉升末段；
+      偏离在 ±8% 且缩量 → 洗盘；偏离 &lt;-8% 且缩量 → 挖坑。<br>
+      行情来自腾讯财经，仅学习者使用，不构成投资建议。
+    </div>
+  </div>
+</div>
+<script>
+const PASS_HASH = "37a5c142";  // 口令 = purple2026（改这里就改口令）
+const $ = s => document.querySelector(s);
+function hash(s){let h=0;for(const c of s)h=(h*31+c.charCodeAt(0))|0;return Math.abs(h).toString(16).slice(0,12)}
+
+$("#btnLogin").onclick = () => {
+  if (hash($("#pw").value.trim()) === PASS_HASH) {
+    $("#gate").classList.add("hidden");
+    $("#uploadCard").classList.remove("hidden");
+    localStorage.setItem("pwOk","1");
+  } else { alert("口令不对"); }
+};
+if (localStorage.getItem("pwOk")==="1") {
+  $("#gate").classList.add("hidden"); $("#uploadCard").classList.remove("hidden");
+}
+
+let imgURL = null;
+$("#file").onchange = e => {
+  const f = e.target.files[0]; if (!f) return;
+  imgURL = URL.createObjectURL(f);
+  $("#preview").src = imgURL; $("#preview").classList.remove("hidden");
+  $("#btnParse").disabled = false;
+};
+
+/* ---------- OCR ---------- */
+function loadTesseract(){
+  return new Promise((res,rej)=>{
+    if (window.Tesseract) return res();
+    const s=document.createElement("script");
+    s.src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js";
+    s.onload=res; s.onerror=rej; document.head.appendChild(s);
+  });
+}
+$("#btnParse").onclick = async () => {
+  const st=$("#ocrState"), btn=$("#btnParse");
+  btn.disabled=true; st.textContent="正在加载识别引擎（首次约 20MB）…";
+  try{
+    await loadTesseract();
+    st.textContent="识别中…";
+    const {data} = await Tesseract.recognize(imgURL,"chi_sim",{logger:()=>{}});
+    const rows = parseWords(data.words || [], data.lines || []);
+    if(!rows.length){ st.textContent="没认出行，请在下方手动添加"; addRow(); }
+    else { st.textContent=`识别到 ${rows.length} 行，请核对`; fillTable(rows); }
+    $("#confirmCard").classList.remove("hidden");
+  }catch(e){ st.textContent="识别失败："+e.message+"（可手动添加）"; addRow(); $("#confirmCard").classList.remove("hidden"); }
+  btn.disabled=false;
+};
+
+function parseWords(words, lines){
+  // 按 y 聚成行
+  const ws = words.filter(w=>w.text && w.confidence>30);
+  if(!ws.length) return [];
+  ws.sort((a,b)=>a.bbox.y0-b.bbox.y0);
+  const H = (ws.map(w=>w.bbox.y1-w.bbox.y0).sort((a,b)=>a-b)[Math.floor(ws.length/2)]||24);
+  const rows=[]; let cur=[];
+  for(const w of ws){
+    const yc=(w.bbox.y0+w.bbox.y1)/2;
+    if(cur.length && Math.abs(yc - cur.curY) > H*0.7){ rows.push(cur.items); cur=[]; }
+    if(!cur.length) cur={curY:yc, items:[]};
+    cur.curY = (cur.curY*cur.items.length + yc)/(cur.items.length+1);
+    cur.items.push(w);
+  }
+  if(cur.length) rows.push(cur.items);
+
+  const out=[];
+  for(const items of rows){
+    items.sort((a,b)=>a.bbox.x0-b.bbox.x0);
+    const toks = items.map(i=>i.text.trim()).filter(Boolean);
+    // 名称：含中文且不含数字
+    const nameToks = toks.filter(t=>/[\u4e00-\u9fa5]/.test(t) && !/\d/.test(t));
+    if(!nameToks.length) continue;
+    const name = nameToks[0].replace(/[^\u4e00-\u9fa5A-Za-z]/g,"");
+    if(name.length<2) continue;
+    // 数字
+    const nums = toks.filter(t=>/\d/.test(t)).map(t=>t.replace(/[^\d.\-]/g,"")).filter(t=>t && t!=="."&& t!=="-");
+    const code = nums.find(n=>/^\d{6}$/.test(n)) || "";
+    // 股数：整数且 >=100
+    const shares = nums.map(Number).filter(n=>Number.isInteger(n)&&n>=100&&n<10000000);
+    // 成本：小数
+    const dec = nums.map(Number).filter(n=>!Number.isInteger(n)&&n>0&&n<10000);
+    out.push({name, code, shares: shares[0]||"", cost: dec.length?dec[0]:""});
+  }
+  return out;
+}
+
+function fillTable(rows){
+  const tb=$("#tbl tbody"); tb.innerHTML="";
+  rows.forEach(r=>addRow(r));
+}
+function addRow(r={}){
+  const tb=$("#tbl tbody"); const tr=document.createElement("tr");
+  tr.innerHTML=`<td><input class="c-name" value="${r.name||""}" placeholder="名称"></td>
+    <td><input class="c-code" value="${r.code||""}" placeholder="代码" style="width:80px"></td>
+    <td><input class="c-n" type="number" value="${r.shares||""}" placeholder="股数"></td>
+    <td><input class="c-cost" type="number" step="0.001" value="${r.cost||""}" placeholder="成本"></td>`;
+  tb.appendChild(tr);
+}
+$("#btnAdd").onclick=()=>addRow();
+
+/* ---------- 行情 + 指标 ---------- */
+const MAIN_RE=/^(600|601|603|605|000|001|002|003)/;
+const sym=c=> (c.startsWith("6")?"sh":"sz")+c;
+
+function loadQuotes(codes){
+  return new Promise(res=>{
+    const cb="q"+Math.random().toString(36).slice(2,8);
+    window[cb]=d=>{ res(d); };
+    const s=document.createElement("script");
+    s.src="https://qt.gtimg.cn/q="+codes.map(sym).join(",");
+    s.onload=()=>{
+      const out={};
+      codes.forEach(c=>{
+        const v=window["v_"+sym(c)];
+        if(!v) return;
+        const f=v.split("~");
+        out[c]={price:+f[3],prev:+f[4],chg:+f[32],turn:+(f[38]||0),amt:+(f[37]||0)/1e4};
+      });
+      res(out);
+    };
+    s.onerror=()=>res({});
+    document.head.appendChild(s);
+  });
+}
+
+async function loadHistory(code){
+  try{
+    const r=await fetch(`https://web.ifzq.gtimg.cn/appstock/app/fqkline/get?param=${sym(code)},day,,,80,qfq`);
+    const j=await r.json();
+    const d=j.data[sym(code)];
+    const arr=(d.qfqday||d.day||[]).map(x=>({date:x[0],close:+x[2],high:+x[3],low:+x[4],vol:+x[5]}));
+    return arr;
+  }catch(e){ return []; }
+}
+
+function analyze(code, name, shares, cost){
+  return loadHistory(code).then(h=>{
+    if(!h.length) return null;
+    const cl=h.map(x=>x.close);
+    const ma=(n)=>cl.slice(-n).reduce((a,b)=>a+b,0)/Math.min(n,cl.length);
+    const ma5=ma(5),ma20=ma(20),ma60=ma(60);
+    const price=cl[cl.length-1];
+    const dev=(price/ma20-1)*100;
+    const vol=h.map(x=>x.vol); const v20=vol.slice(-21,-1).reduce((a,b)=>a+b,0)/20;
+    const vr=vol[vol.length-1]/v20;
+    const r5=(price/cl[cl.length-6]-1)*100;
+    const hi=Math.max(...h.slice(-60).map(x=>x.high)), lo=Math.min(...h.slice(-60).map(x=>x.low));
+    const pos=(price-lo)/(hi-lo)*100;
+    let stage,act;
+    if(dev>30 && vr>1.5){stage="出货初期";act="偏高+放量，主力在派发";}
+    else if(dev>15 && r5>10){stage="拉升末段";act="拉升中，边拉边看";}
+    else if(Math.abs(dev)<=8 && vr<1){stage="洗盘/震荡";act="缩量贴均线，主力在磨成本";}
+    else if(dev<-8 && vr<1){stage="挖坑/吸筹";act="缩量阴跌，打压吸筹";}
+    else {stage="震荡";act="方向不明，观望";}
+    return {code,name,shares,cost,price,ma5,ma20,ma60,dev,vr,r5,pos,stage,act};
+  });
+}
+
+$("#btnAnalyze").onclick = async () => {
+  const rows=[...document.querySelectorAll("#tbl tbody tr")].map(tr=>({
+    name:tr.querySelector(".c-name").value.trim(),
+    code:tr.querySelector(".c-code").value.trim(),
+    shares:+tr.querySelector(".c-n").value||0,
+    cost:+tr.querySelector(".c-cost").value||0
+  })).filter(r=>r.code.length===6 && r.shares>0);
+  if(!rows.length){ alert("至少填一行（代码 6 位 + 股数）"); return; }
+  $("#out").innerHTML=`<div class="card"><h2>计算中…</h2><div class="note">正在拉行情和 80 日历史</div></div>`;
+  const res=[];
+  for(const r of rows){ const a=await analyze(r.code,r.name,r.shares,r.cost); if(a) res.push(a); }
+  render(res);
+};
+
+function render(list){
+  if(!list.length){ $("#out").innerHTML=`<div class="card">没拿到行情，检查代码</div>`; return; }
+  const tot=list.reduce((s,r)=>s+r.price*r.shares,0);
+  const pnl=list.reduce((s,r)=>s+(r.price-r.cost)*r.shares,0);
+  const cards=list.map(r=>{
+    const c = r.stage==="出货初期"||r.stage==="拉升末段" ? "#c93400" :
+              (r.stage==="洗盘/震荡"||r.stage==="洗盘/吸筹") ? "#1c8a4b" : "#8e8e93";
+    const actText = r.stage==="出货初期" ? "减仓/卖出，跌破 5 日线无条件走"
+                  : r.stage==="拉升末段" ? "持有，冲高减半"
+                  : r.stage==="洗盘/震荡" ? "持有，破 MA20 减半"
+                  : r.stage==="挖坑/吸筹" ? "观察，放量站上 MA20 再进"
+                  : "观望";
+    return `<div class="card">
+      <div style="display:flex;justify-content:space-between;align-items:baseline">
+        <div><b style="font-size:16px">${r.name||r.code}</b> <span class="note">${r.code}</span></div>
+        <div style="font-size:18px;font-weight:600" class="${r.price>=r.cost?"up":"down"}">${r.price.toFixed(2)}</div>
+      </div>
+      <div class="meta">
+        <span class="pill" style="background:${c}1a;color:${c}">${r.stage}</span>
+        <span>${r.shares} 股 · 成本 ${r.cost.toFixed(3)}</span>
+        <span class="${r.price>=r.cost?"up":"down"}">${((r.price-r.cost)*r.shares).toFixed(0)} 元（${((r.price/r.cost-1)*100).toFixed(1)}%）</span>
+      </div>
+      <div class="meta">
+        <span>偏离MA20 <b>${r.dev.toFixed(1)}%</b></span>
+        <span>量比 <b>${r.vr.toFixed(2)}</b></span>
+        <span>5日 <b>${r.r5.toFixed(1)}%</b></span>
+        <span>位置 <b>${r.pos.toFixed(0)}%</b></span>
+      </div>
+      <div class="act">${actText}</div>
+    </div>`;
+  }).join("");
+  $("#out").innerHTML=`
+    <div class="card">
+      <div class="nums">
+        <div><span>持仓市值</span><b>${tot.toFixed(0)}</b></div>
+        <div><span>浮动盈亏</span><b class="${pnl>=0?"up":"down"}">${pnl>=0?"+":""}${pnl.toFixed(0)}</b></div>
+        <div><span>只数</span><b>${list.length}</b></div>
+      </div>
+    </div>${cards}`;
+  $("#footNote").classList.remove("hidden");
+}
+</script>
+</body>
+</html>
