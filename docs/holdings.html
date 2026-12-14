@@ -20,11 +20,16 @@ h1{font-size:19px;margin:0;font-weight:600}
 .btn:disabled{opacity:.5;cursor:default}
 input[type=password],input[type=text],input[type=number]{width:100%;padding:11px 13px;border-radius:12px;border:1px solid var(--line);font-size:15px;background:#fff}
 .hidden{display:none!important}
-table{width:100%;border-collapse:collapse;font-size:13px}
-th,td{padding:7px 6px;border-bottom:1px solid var(--line);text-align:right;white-space:nowrap}
-th:first-child,td:first-child{text-align:left}
-th{color:var(--muted);font-weight:500;font-size:12px}
-td input{width:70px;padding:4px 6px;font-size:13px;text-align:right;border:1px solid var(--line);border-radius:7px}
+.rowcard{border:1px solid var(--line);border-radius:14px;padding:12px;margin-bottom:10px;background:#fbfbfd}
+.rowcard .rc-top{display:flex;align-items:center;gap:8px;margin-bottom:9px}
+.rowcard .rc-name{flex:1;font-weight:600;font-size:15px}
+.rowcard .rc-code{font-size:12px;color:var(--muted);font-variant-numeric:tabular-nums}
+.rowcard .rc-del{border:0;background:transparent;color:#c93400;font-size:18px;cursor:pointer;padding:0 4px}
+.rowcard .rc-inputs{display:grid;grid-template-columns:1fr 1fr;gap:9px}
+.rowcard label{display:block;font-size:11.5px;color:var(--muted);margin-bottom:4px}
+.rowcard input{width:100%;padding:9px 11px;border-radius:10px;border:1px solid var(--line);font-size:15px;
+  font-variant-numeric:tabular-nums;background:#fff}
+.rowcard .rc-warn{border-color:#f0a;box-shadow:0 0 0 3px rgba(255,0,170,.08)}
 .pill{display:inline-block;padding:2px 8px;border-radius:7px;font-size:11.5px;font-weight:600}
 .up{color:var(--red)}.down{color:var(--green)}
 .act{margin-top:8px;font-size:13.5px;font-weight:600;color:var(--purple);background:#efe7fd;padding:8px 12px;border-radius:12px}
@@ -34,6 +39,24 @@ td input{width:70px;padding:4px 6px;font-size:13px;text-align:right;border:1px s
 .nums span{display:block;color:var(--muted);font-size:12px}
 .nums b{font-size:21px}
 .note{font-size:12px;color:var(--muted);line-height:1.6}
+
+.actbar{background:rgba(255,255,255,.9);backdrop-filter:blur(12px);
+  padding:12px 0;display:flex;gap:10px;margin-top:6px}
+.actbar .btn{flex:1}
+@media(max-width:640px){
+  .wrap{padding:12px}
+  .card{padding:14px 15px;border-radius:16px}
+  .nums{gap:16px}
+  .nums b{font-size:19px}
+  .meta{gap:9px;font-size:12px}
+  .ind{gap:10px;font-size:12px}
+}
+h1{white-space:nowrap;font-size:18px}
+@media(max-width:420px){
+  .top{flex-wrap:wrap;gap:6px}
+  .top .sub{width:100%;margin-left:0;font-size:11.5px}
+  .upload-row{display:flex;gap:8px;align-items:center}
+}
 </style>
 <link rel="stylesheet" href="assets/ui.css">
 </head>
@@ -56,21 +79,19 @@ td input{width:70px;padding:4px 6px;font-size:13px;text-align:right;border:1px s
   <!-- 上传 -->
   <div class="card hidden" id="uploadCard">
     <h2>上传券商持仓截图</h2>
-    <input type="file" id="file" accept="image/*" multiple>
-    <div class="note" style="margin-top:6px">可一次选多张（每张一屏持仓），会自动合并去重</div>
-    <div class="note" style="margin-top:8px" id="ocrState">选图后自动识别，识别结果可手动修改。</div>
-    <div style="margin-top:12px"><button class="btn" id="btnParse" disabled>开始识别</button></div>
+    <div class="upload-row">
+      <input type="file" id="file" accept="image/*" multiple style="flex:1">
+      <button class="btn" id="btnParse" disabled style="display:none">开始识别</button>
+    </div>
+    <div class="note" style="margin-top:6px" id="ocrState">选图后自动识别，可多选，识别结果可修改。</div>
     <div id="previews" style="display:flex;gap:8px;flex-wrap:wrap;margin-top:12px"></div>
   </div>
 
   <!-- 确认表 -->
   <div class="card hidden" id="confirmCard">
     <h2>确认识别结果</h2>
-    <div style="overflow-x:auto"><table id="tbl">
-      <thead><tr><th>名称</th><th>代码</th><th>股数</th><th>成本</th></tr></thead>
-      <tbody></tbody>
-    </table></div>
-    <div style="margin-top:12px;display:flex;gap:10px">
+    <div id="rows"></div>
+    <div class="actbar">
       <button class="btn" id="btnAnalyze">生成看板</button>
       <button class="btn ghost" id="btnAdd">+ 加一行</button>
     </div>
@@ -111,6 +132,7 @@ if (localStorage.getItem("pwOk")==="1") {
 
 
 let files = [];
+loadNames().catch(()=>{});
 
 $("#file").onchange = e => {
   files = [...e.target.files];
@@ -122,66 +144,42 @@ $("#file").onchange = e => {
     box.appendChild(img);
   });
   $("#btnParse").disabled = files.length === 0;
-  $("#ocrState").textContent = `已选 ${files.length} 张，点「开始识别」`;
+  $("#ocrState").textContent = `已选 ${files.length} 张，正在识别…`;
+  if (files.length) setTimeout(() => $("#btnParse").click(), 300);
 };
 
-function loadTesseract(){
-  return new Promise((res, rej) => {
-    if (window.Tesseract) return res();
-    const s = document.createElement("script");
-    s.src = "https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js";
-    s.onload = res; s.onerror = rej; document.head.appendChild(s);
-  });
-}
-
-/* 放大 2 倍 + 灰度 + 拉对比，细字体识别率能高不少 */
-function prep(file){
+/* 压缩图片（最长边 1000，JPEG） */
+function shrink(file){
   return new Promise(res => {
     const img = new Image();
     img.onload = () => {
-      const scale = 2, cv = document.createElement("canvas");
-      cv.width = img.width * scale; cv.height = img.height * scale;
-      const ctx = cv.getContext("2d");
-      ctx.drawImage(img, 0, 0, cv.width, cv.height);
-      try{
-        const d = ctx.getImageData(0, 0, cv.width, cv.height), a = d.data;
-        for (let i = 0; i < a.length; i += 4){
-          let g = 0.299*a[i] + 0.587*a[i+1] + 0.114*a[i+2];
-          g = g < 110 ? 0 : 255;              // 二值化，去掉暗背景
-          a[i] = a[i+1] = a[i+2] = g;
-        }
-        ctx.putImageData(d, 0, 0);
-      }catch(e){}
-      res(cv.toDataURL("image/png"));
+      const max = 1000;
+      let w = img.width, h = img.height;
+      if (Math.max(w,h) > max){ const k = max/Math.max(w,h); w = Math.round(w*k); h = Math.round(h*k); }
+      const cv = document.createElement("canvas");
+      cv.width = w; cv.height = h;
+      cv.getContext("2d").drawImage(img, 0, 0, w, h);
+      res(cv.toDataURL("image/jpeg", 0.9));
     };
+    img.onerror = () => res(null);
     img.src = URL.createObjectURL(file);
   });
 }
 
-
-function fillTable(rows){
-  const tb = $("#tbl tbody"); tb.innerHTML = "";
-  rows.forEach(r => addRow(r));
-}
-function addRow(r = {}){
-  const tb = $("#tbl tbody"); const tr = document.createElement("tr");
-  tr.innerHTML = `<td><input class="c-name" value="${r.name||""}" placeholder="名称"></td>
-    <td><input class="c-code" value="${r.code||""}" placeholder="代码" style="width:78px"></td>
-    <td><input class="c-n" type="number" value="${r.shares||""}" placeholder="股数"></td>
-    <td><input class="c-cost" type="number" step="0.001" value="${r.cost||""}" placeholder="成本"></td>`;
-  tb.appendChild(tr);
-}
-$("#btnAdd").onclick = () => addRow();
-
+/* 识别：选图后自动触发 */
 $("#btnParse").onclick = async () => {
+  if (!files.length) return;
   const st = $("#ocrState"), btn = $("#btnParse");
   btn.disabled = true;
+  $("#confirmCard").classList.remove("hidden");
+  $("#rows").innerHTML = `<div class="pm-empty">正在识别，约 5~15 秒…</div>`;
   const all = [];
   let lastErr = "";
   for (let i = 0; i < files.length; i++){
     st.textContent = `识别第 ${i+1}/${files.length} 张…`;
     try{
       const dataURL = await shrink(files[i]);
+      if (!dataURL){ lastErr = "图片读取失败"; continue; }
       const r = await fetch(OCR_API, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -190,17 +188,45 @@ $("#btnParse").onclick = async () => {
       const j = await r.json();
       if (j.ok && j.rows && j.rows.length) all.push(...j.rows);
       else if (j.ok) lastErr = "没识别出股票行";
-      else lastErr = (j.error || "接口错误") + " " + (j.detail ? JSON.stringify(j.detail).slice(0,120) : "");
+      else lastErr = (j.error || "接口错误");
     }catch(e){ lastErr = e.message; }
   }
   const rows = mergeRows(all);
-  if (!rows.length){ st.textContent = "识别失败：" + (lastErr || "没返回数据") + "（可手动添加）"; addRow(); }
-  else { st.textContent = `识别到 ${rows.length} 只，请核对股数和成本`; fillTable(rows); }
-  $("#confirmCard").classList.remove("hidden");
+  if (!rows.length){
+    st.textContent = "识别失败：" + (lastErr || "没返回数据") + "（可手动添加）";
+    $("#rows").innerHTML = "";
+    addRow();
+  } else {
+    st.textContent = `识别到 ${rows.length} 只，请核对股数和成本`;
+    await fillTable(rows);
+  }
   btn.disabled = false;
 };
 
-/* 合并多张图结果：按名称去重 */
+/* 模型返回可能是数组/字符串，统一成行 */
+function parseModelText(text){
+  let arr = [];
+  if (Array.isArray(text)) arr = text;
+  else if (text && typeof text === "object") arr = [text];
+  else {
+    let t = String(text || "").replace(/```json|```/g, "").trim();
+    const i = t.indexOf("["), k = t.lastIndexOf("]");
+    if (i >= 0 && k > i) t = t.slice(i, k + 1);
+    try { arr = JSON.parse(t); } catch (e) {
+      arr = []; const re = /\{[^{}]*\}/g; let m;
+      while ((m = re.exec(t))) { try { arr.push(JSON.parse(m[0])); } catch (_) {} }
+    }
+  }
+  if (!Array.isArray(arr)) arr = [];
+  return arr.map(x => ({
+    name: String(x.name || x.名称 || "").trim(),
+    code: String(x.code || "").trim(),
+    shares: Number(x.shares || x.持仓 || 0) || "",
+    cost: Number(x.cost || x.成本 || 0) || ""
+  })).filter(x => x.name);
+}
+
+/* 合并多张图结果 */
 function mergeRows(list){
   const BAD = new Set(["市值","盈亏","持仓","可用","成本","现价","总资产","浮动盈亏","总市值","可取",
     "当日参考盈亏","买入","卖出","撤单","查询","首页","行情","自选","交易","资讯","理财",
@@ -221,49 +247,87 @@ function mergeRows(list){
     .map(({_score, ...r}) => r);
 }
 
-/* 压缩到最长边 1100，转 JPEG，减小上传体积 */
-function shrink(file){
-  return new Promise(res => {
-    const img = new Image();
-    img.onload = () => {
-      const max = 1100;
-      let w = img.width, h = img.height;
-      if (Math.max(w,h) > max){ const k = max/Math.max(w,h); w = Math.round(w*k); h = Math.round(h*k); }
-      const cv = document.createElement("canvas");
-      cv.width = w; cv.height = h;
-      cv.getContext("2d").drawImage(img, 0, 0, w, h);
-      res(cv.toDataURL("image/jpeg", 0.86));
-    };
-    img.onerror = () => res(null);
-    img.src = URL.createObjectURL(file);
-  });
+
+let NAMES = {};
+
+async function loadNames(){
+  if (Object.keys(NAMES).length) return NAMES;
+  try{
+    const r = await fetch("data/names.json");
+    NAMES = await r.json();
+  }catch(e){ NAMES = {}; }
+  return NAMES;
 }
 
-/* 模型可能返回：数组 / JSON 字符串 / 带代码块的字符串 —— 统一成行 */
-function parseModelText(text){
-  let arr = [];
-  if (Array.isArray(text)) {
-    arr = text;
-  } else if (text && typeof text === "object") {
-    arr = [text];
-  } else {
-    let t = String(text || "").replace(/```json|```/g, "").trim();
-    const i = t.indexOf("["), k = t.lastIndexOf("]");
-    if (i >= 0 && k > i) t = t.slice(i, k + 1);
-    try { arr = JSON.parse(t); } catch (e) {
-      arr = [];
-      const re = /\{[^{}]*\}/g; let m;
-      while ((m = re.exec(t))) { try { arr.push(JSON.parse(m[0])); } catch (_) {} }
-    }
-  }
-  if (!Array.isArray(arr)) arr = [];
-  return arr.map(x => ({
-    name: String(x.name || x.名称 || x.股票 || "").trim(),
-    code: String(x.code || "").trim(),
-    shares: Number(x.shares || x.持仓 || x.股数 || 0) || "",
-    cost: Number(x.cost || x.成本 || x.成本价 || 0) || ""
-  })).filter(x => x.name);
+/* 名称 -> 代码（精确 + 包含匹配） */
+function resolveCode(name){
+  if (!name) return "";
+  if (/^\d{6}$/.test(name)) return name;
+  const list = Object.entries(NAMES);
+  const exact = list.find(([c, n]) => n === name);
+  if (exact) return exact[0];
+  const clean = name.replace(/^(XD|XR|DR|N)/, "");
+  const partial = list.find(([c, n]) => n.replace(/^(XD|XR|DR|N)/, "") === clean);
+  if (partial) return partial[0];
+  const loose = list.find(([c, n]) => n.includes(name) || name.includes(n));
+  return loose ? loose[0] : "";
 }
+
+async function fillTable(rows){
+  await loadNames();
+  const box = $("#rows"); box.innerHTML = "";
+  rows.forEach(r => addRow(r));
+}
+function addRow(r = {}){
+  const box = $("#rows");
+  const code = r.code && /^\d{6}$/.test(r.code) ? r.code : resolveCode(r.name || "");
+  const div = document.createElement("div");
+  div.className = "rowcard";
+  div.innerHTML = `
+    <div class="rc-top">
+      <input class="c-name rc-name" value="${r.name||""}" placeholder="股票名称">
+      <span class="rc-code">${code || "未匹配"}</span>
+      <button class="rc-del" title="删除">×</button>
+    </div>
+    <div class="rc-inputs">
+      <div><label>股数</label><input class="c-n" type="number" inputmode="numeric" value="${r.shares||""}" placeholder="0"></div>
+      <div><label>成本价</label><input class="c-cost" type="number" step="0.001" inputmode="decimal" value="${r.cost||""}" placeholder="0.000"></div>
+    </div>`;
+  div.querySelector(".rc-del").onclick = () => div.remove();
+  div.querySelector(".c-name").onblur = e => {
+    const c = resolveCode(e.target.value.trim());
+    div.querySelector(".rc-code").textContent = c || "未匹配";
+  };
+  box.appendChild(div);
+}
+$("#btnAdd").onclick = () => addRow();
+
+/* 生成看板：名称自动解析代码，不再强制要求用户填代码 */
+$("#btnAnalyze").onclick = async () => {
+  await loadNames();
+  const rows = [...document.querySelectorAll("#rows .rowcard")].map(div => {
+    const name = div.querySelector(".c-name").value.trim();
+    const shares = +div.querySelector(".c-n").value || 0;
+    const cost = +div.querySelector(".c-cost").value || 0;
+    return { name, code: resolveCode(name), shares, cost, div };
+  }).filter(r => r.name && r.shares > 0);
+
+  const notice = txt => { $("#ocrState").textContent = txt; };
+  if (!rows.length){ notice("请至少填一只股票的名称和股数"); return; }
+  const bad = rows.filter(r => !r.code);
+  const good = rows.filter(r => r.code);
+  if (!good.length){
+    notice("没有匹配到 A 股代码：" + bad.map(r => r.name).join("、") + "（仅支持沪深个股，不含 ETF/美股）");
+    return;
+  }
+  bad.forEach(r => { if (r.div) r.div.classList.add("rc-skip"); });
+  notice(bad.length ? `已跳过 ${bad.length} 只非 A 股（${bad.map(r=>r.name).join("、")}）` : `开始计算 ${good.length} 只…`);
+  $("#out").innerHTML = `<div class="card"><h2>计算中…</h2><div class="note">正在拉行情和 80 日历史</div></div>`;
+  const res = [];
+  for (const r of good){ const a = await analyze(r.code, r.name, r.shares, r.cost); if (a) res.push(a); }
+  render(res);
+  window.scrollTo({ top: document.querySelector("#out").offsetTop - 60, behavior: "smooth" });
+};
 
 /* ---------- 行情 + 指标 ---------- */
 const MAIN_RE=/^(600|601|603|605|000|001|002|003)/;
@@ -323,20 +387,6 @@ function analyze(code, name, shares, cost){
   });
 }
 
-$("#btnAnalyze").onclick = async () => {
-  const rows=[...document.querySelectorAll("#tbl tbody tr")].map(tr=>({
-    name:tr.querySelector(".c-name").value.trim(),
-    code:tr.querySelector(".c-code").value.trim(),
-    shares:+tr.querySelector(".c-n").value||0,
-    cost:+tr.querySelector(".c-cost").value||0
-  })).filter(r=>r.code.length===6 && r.shares>0);
-  if(!rows.length){ alert("至少填一行（代码 6 位 + 股数）"); return; }
-  $("#out").innerHTML=`<div class="card"><h2>计算中…</h2><div class="note">正在拉行情和 80 日历史</div></div>`;
-  const res=[];
-  for(const r of rows){ const a=await analyze(r.code,r.name,r.shares,r.cost); if(a) res.push(a); }
-  render(res);
-};
-
 function render(list){
   if(!list.length){ $("#out").innerHTML=`<div class="card">没拿到行情，检查代码</div>`; return; }
   const tot=list.reduce((s,r)=>s+r.price*r.shares,0);
@@ -344,11 +394,11 @@ function render(list){
   const cards=list.map(r=>{
     const c = r.stage==="出货初期"||r.stage==="拉升末段" ? "#c93400" :
               (r.stage==="洗盘/震荡"||r.stage==="洗盘/吸筹") ? "#1c8a4b" : "#8e8e93";
-    const actText = r.stage==="出货初期" ? "减仓/卖出，跌破 5 日线无条件走"
-                  : r.stage==="拉升末段" ? "持有，冲高减半"
-                  : r.stage==="洗盘/震荡" ? "持有，破 MA20 减半"
-                  : r.stage==="挖坑/吸筹" ? "观察，放量站上 MA20 再进"
-                  : "观望";
+    const actText = r.stage==="出货初期" ? `阶段特征：偏离 MA20 ${r.dev.toFixed(0)}% + 放量换手，历史同形态回撤大 · 参考位 MA20 ${r.ma20.toFixed(2)}`
+                  : r.stage==="拉升末段" ? `阶段特征：5 日涨幅 ${r.r5.toFixed(0)}%，偏离 MA20 ${r.dev.toFixed(0)}% · 参考位 MA20 ${r.ma20.toFixed(2)}`
+                  : r.stage==="洗盘/震荡" ? `阶段特征：缩量贴均线（量比 ${r.vr.toFixed(2)}） · 参考位 MA20 ${r.ma20.toFixed(2)}`
+                  : r.stage==="挖坑/吸筹" ? `阶段特征：缩量阴跌，偏离 MA20 ${r.dev.toFixed(0)}% · 参考位 MA20 ${r.ma20.toFixed(2)}`
+                  : `阶段未明 · 参考位 MA20 ${r.ma20.toFixed(2)}`;
     return `<div class="card">
       <div style="display:flex;justify-content:space-between;align-items:baseline">
         <div><b style="font-size:16px">${r.name||r.code}</b> <span class="note">${r.code}</span></div>
