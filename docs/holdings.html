@@ -55,10 +55,11 @@ td input{width:70px;padding:4px 6px;font-size:13px;text-align:right;border:1px s
   <!-- 上传 -->
   <div class="card hidden" id="uploadCard">
     <h2>上传券商持仓截图</h2>
-    <input type="file" id="file" accept="image/*">
+    <input type="file" id="file" accept="image/*" multiple>
+    <div class="note" style="margin-top:6px">可一次选多张（每张一屏持仓），会自动合并去重</div>
     <div class="note" style="margin-top:8px" id="ocrState">选图后自动识别，识别结果可手动修改。</div>
     <div style="margin-top:12px"><button class="btn" id="btnParse" disabled>开始识别</button></div>
-    <img id="preview" class="hidden" style="max-width:100%;margin-top:12px;border-radius:12px">
+    <div id="previews" style="display:flex;gap:8px;flex-wrap:wrap;margin-top:12px"></div>
   </div>
 
   <!-- 确认表 -->
@@ -86,6 +87,7 @@ td input{width:70px;padding:4px 6px;font-size:13px;text-align:right;border:1px s
 </div>
 <script>
 const PASS_HASH = "37a5c142";  // 口令 = purple2026（改这里就改口令）
+const OCR_API = "https://api.purpleai.top";  // Cloudflare Worker
 const $ = s => document.querySelector(s);
 function hash(s){let h=0;for(const c of s)h=(h*31+c.charCodeAt(0))|0;return Math.abs(h).toString(16).slice(0,12)}
 
@@ -100,88 +102,229 @@ if (localStorage.getItem("pwOk")==="1") {
   $("#gate").classList.add("hidden"); $("#uploadCard").classList.remove("hidden");
 }
 
-let imgURL = null;
+
+let files = [];
+
 $("#file").onchange = e => {
-  const f = e.target.files[0]; if (!f) return;
-  imgURL = URL.createObjectURL(f);
-  $("#preview").src = imgURL; $("#preview").classList.remove("hidden");
-  $("#btnParse").disabled = false;
+  files = [...e.target.files];
+  const box = $("#previews"); box.innerHTML = "";
+  files.forEach(f => {
+    const img = document.createElement("img");
+    img.src = URL.createObjectURL(f);
+    img.style.cssText = "width:96px;border-radius:10px";
+    box.appendChild(img);
+  });
+  $("#btnParse").disabled = files.length === 0;
+  $("#ocrState").textContent = `已选 ${files.length} 张，点「开始识别」`;
 };
 
-/* ---------- OCR ---------- */
 function loadTesseract(){
-  return new Promise((res,rej)=>{
+  return new Promise((res, rej) => {
     if (window.Tesseract) return res();
-    const s=document.createElement("script");
-    s.src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js";
-    s.onload=res; s.onerror=rej; document.head.appendChild(s);
+    const s = document.createElement("script");
+    s.src = "https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js";
+    s.onload = res; s.onerror = rej; document.head.appendChild(s);
   });
 }
-$("#btnParse").onclick = async () => {
-  const st=$("#ocrState"), btn=$("#btnParse");
-  btn.disabled=true; st.textContent="正在加载识别引擎（首次约 20MB）…";
-  try{
-    await loadTesseract();
-    st.textContent="识别中…";
-    const {data} = await Tesseract.recognize(imgURL,"chi_sim",{logger:()=>{}});
-    const rows = parseWords(data.words || [], data.lines || []);
-    if(!rows.length){ st.textContent="没认出行，请在下方手动添加"; addRow(); }
-    else { st.textContent=`识别到 ${rows.length} 行，请核对`; fillTable(rows); }
-    $("#confirmCard").classList.remove("hidden");
-  }catch(e){ st.textContent="识别失败："+e.message+"（可手动添加）"; addRow(); $("#confirmCard").classList.remove("hidden"); }
-  btn.disabled=false;
-};
 
-function parseWords(words, lines){
-  // 按 y 聚成行
-  const ws = words.filter(w=>w.text && w.confidence>30);
-  if(!ws.length) return [];
-  ws.sort((a,b)=>a.bbox.y0-b.bbox.y0);
-  const H = (ws.map(w=>w.bbox.y1-w.bbox.y0).sort((a,b)=>a-b)[Math.floor(ws.length/2)]||24);
-  const rows=[]; let cur=[];
-  for(const w of ws){
-    const yc=(w.bbox.y0+w.bbox.y1)/2;
-    if(cur.length && Math.abs(yc - cur.curY) > H*0.7){ rows.push(cur.items); cur=[]; }
-    if(!cur.length) cur={curY:yc, items:[]};
-    cur.curY = (cur.curY*cur.items.length + yc)/(cur.items.length+1);
-    cur.items.push(w);
-  }
-  if(cur.length) rows.push(cur.items);
-
-  const out=[];
-  for(const items of rows){
-    items.sort((a,b)=>a.bbox.x0-b.bbox.x0);
-    const toks = items.map(i=>i.text.trim()).filter(Boolean);
-    // 名称：含中文且不含数字
-    const nameToks = toks.filter(t=>/[\u4e00-\u9fa5]/.test(t) && !/\d/.test(t));
-    if(!nameToks.length) continue;
-    const name = nameToks[0].replace(/[^\u4e00-\u9fa5A-Za-z]/g,"");
-    if(name.length<2) continue;
-    // 数字
-    const nums = toks.filter(t=>/\d/.test(t)).map(t=>t.replace(/[^\d.\-]/g,"")).filter(t=>t && t!=="."&& t!=="-");
-    const code = nums.find(n=>/^\d{6}$/.test(n)) || "";
-    // 股数：整数且 >=100
-    const shares = nums.map(Number).filter(n=>Number.isInteger(n)&&n>=100&&n<10000000);
-    // 成本：小数
-    const dec = nums.map(Number).filter(n=>!Number.isInteger(n)&&n>0&&n<10000);
-    out.push({name, code, shares: shares[0]||"", cost: dec.length?dec[0]:""});
-  }
-  return out;
+/* 放大 2 倍 + 灰度 + 拉对比，细字体识别率能高不少 */
+function prep(file){
+  return new Promise(res => {
+    const img = new Image();
+    img.onload = () => {
+      const scale = 2, cv = document.createElement("canvas");
+      cv.width = img.width * scale; cv.height = img.height * scale;
+      const ctx = cv.getContext("2d");
+      ctx.drawImage(img, 0, 0, cv.width, cv.height);
+      try{
+        const d = ctx.getImageData(0, 0, cv.width, cv.height), a = d.data;
+        for (let i = 0; i < a.length; i += 4){
+          let g = 0.299*a[i] + 0.587*a[i+1] + 0.114*a[i+2];
+          g = g < 110 ? 0 : 255;              // 二值化，去掉暗背景
+          a[i] = a[i+1] = a[i+2] = g;
+        }
+        ctx.putImageData(d, 0, 0);
+      }catch(e){}
+      res(cv.toDataURL("image/png"));
+    };
+    img.src = URL.createObjectURL(file);
+  });
 }
+
 
 function fillTable(rows){
-  const tb=$("#tbl tbody"); tb.innerHTML="";
-  rows.forEach(r=>addRow(r));
+  const tb = $("#tbl tbody"); tb.innerHTML = "";
+  rows.forEach(r => addRow(r));
 }
-function addRow(r={}){
-  const tb=$("#tbl tbody"); const tr=document.createElement("tr");
-  tr.innerHTML=`<td><input class="c-name" value="${r.name||""}" placeholder="名称"></td>
-    <td><input class="c-code" value="${r.code||""}" placeholder="代码" style="width:80px"></td>
+function addRow(r = {}){
+  const tb = $("#tbl tbody"); const tr = document.createElement("tr");
+  tr.innerHTML = `<td><input class="c-name" value="${r.name||""}" placeholder="名称"></td>
+    <td><input class="c-code" value="${r.code||""}" placeholder="代码" style="width:78px"></td>
     <td><input class="c-n" type="number" value="${r.shares||""}" placeholder="股数"></td>
     <td><input class="c-cost" type="number" step="0.001" value="${r.cost||""}" placeholder="成本"></td>`;
   tb.appendChild(tr);
 }
-$("#btnAdd").onclick=()=>addRow();
+$("#btnAdd").onclick = () => addRow();
+
+$("#btnParse").onclick = async () => {
+  const st = $("#ocrState"), btn = $("#btnParse");
+  btn.disabled = true;
+  const all = [];
+  let calls = 0;
+  for (let i = 0; i < files.length; i++){
+    st.textContent = `识别第 ${i+1}/${files.length} 张…`;
+    const slices = await makeSlices(files[i]);
+    for (let k = 0; k < slices.length; k++){
+      st.textContent = `第 ${i+1}/${files.length} 张 · 分区 ${k+1}/${slices.length}…`;
+      try{
+        const r = await fetch(OCR_API, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ image: slices[k] })
+        });
+        calls++;
+        const j = await r.json();
+        if (j.ok) all.push(...parseModelText(j.text));
+      }catch(e){ console.warn(e); }
+    }
+  }
+  const rows = mergeRows(all);
+  if (!rows.length){ st.textContent = "没识别出内容，可手动添加"; addRow(); }
+  else { st.textContent = `识别到 ${rows.length} 只（调用 ${calls} 次），请核对股数和成本`; fillTable(rows); }
+  $("#confirmCard").classList.remove("hidden");
+  btn.disabled = false;
+};
+
+/* 一张图切成：整图 + 上半 + 下半（带重叠），分区识别更准 */
+function makeSlices(file){
+  return new Promise(res => {
+    const img = new Image();
+    img.onload = () => {
+      const regions = [
+        [0, 0, 1, 1],           // 整图（提供表头上下文）
+        [0, 0, 1, 0.56],        // 上半
+        [0, 0.44, 1, 1],        // 下半
+      ];
+      const maxW = 1100;
+      const out = regions.map(([x0,y0,x1,y1]) => {
+        const sx = x0*img.width, sy = y0*img.height;
+        const sw = (x1-x0)*img.width, sh = (y1-y0)*img.height;
+        const k = Math.min(1, maxW/sw);
+        const cv = document.createElement("canvas");
+        cv.width = Math.round(sw*k); cv.height = Math.round(sh*k);
+        cv.getContext("2d").drawImage(img, sx, sy, sw, sh, 0, 0, cv.width, cv.height);
+        return cv.toDataURL("image/jpeg", 0.9);
+      });
+      res(out);
+    };
+    img.onerror = () => res([]);
+    img.src = URL.createObjectURL(file);
+  });
+}
+
+/* 合并多次识别结果：按名称去重，优先保留 股数>=100 且 成本>0 的那条 */
+function mergeRows(list){
+  const norm = s => String(s).replace(/\s/g,"").replace(/[^\u4e00-\u9fa5A-Za-z]/g,"");
+  const map = {};
+  for (const r of list){
+    const key = norm(r.name);
+    if (!key || key.length < 2) continue;
+    const score = (Number(r.shares) >= 100 ? 2 : 0) + (Number(r.cost) > 0 ? 1 : 0);
+    const prev = map[key];
+    if (!prev || score > prev._score) map[key] = { ...r, name: key, _score: score };
+  }
+  return Object.values(map).sort((a,b) => (b.shares||0) - (a.shares||0))
+    .map(({_score, ...r}) => r);
+}
+
+/* 压缩到最长边 1100，转 JPEG，减小上传体积 */
+function shrink(file){
+  return new Promise(res => {
+    const img = new Image();
+    img.onload = () => {
+      const max = 1100;
+      let w = img.width, h = img.height;
+      if (Math.max(w,h) > max){ const k = max/Math.max(w,h); w = Math.round(w*k); h = Math.round(h*k); }
+      const cv = document.createElement("canvas");
+      cv.width = w; cv.height = h;
+      cv.getContext("2d").drawImage(img, 0, 0, w, h);
+      res(cv.toDataURL("image/jpeg", 0.86));
+    };
+    img.onerror = () => res(null);
+    img.src = URL.createObjectURL(file);
+  });
+}
+
+/* 从模型返回的文字里抠出 JSON 数组 */
+function parseModelText(text){
+  if (!text) return [];
+  let t = String(text).replace(/```json|```/g, "").trim();
+  const i = t.indexOf("["), k = t.lastIndexOf("]");
+  if (i >= 0 && k > i) t = t.slice(i, k+1);
+  let arr = [];
+  try { arr = JSON.parse(t); }
+  catch(e){
+    arr = [];
+    const re = /\{[^{}]*\}/g; let m;
+    while ((m = re.exec(t))) { try { arr.push(JSON.parse(m[0])); } catch(_){} }
+  }
+  return arr.map(x => ({
+    name: String(x.name || x.股票 || x.名称 || "").trim(),
+    code: String(x.code || "").trim(),
+    shares: Number(x.shares || x.持仓 || x.股数 || 0) || "",
+    cost: Number(x.cost || x.成本 || x.成本价 || 0) || ""
+  })).filter(x => x.name);
+}
+
+/* 华宝版式：每只票两行
+   第1行：名称  盈亏  持仓  成本
+   第2行：市值  盈亏%  可用  现价
+   所以按 y 聚类成 line，再把 name-line 和下一行配对 */
+function parseLines(words){
+  const ws = words.filter(w => w.text && w.confidence > 40 && w.text.trim());
+  if (!ws.length) return [];
+  const H = ws.map(w => w.bbox.y1 - w.bbox.y0).sort((a,b)=>a-b)[Math.floor(ws.length/2)] || 22;
+  ws.sort((a,b) => (a.bbox.y0 + a.bbox.y1) - (b.bbox.y0 + b.bbox.y1));
+  const lines = []; let cur = null;
+  for (const w of ws){
+    const yc = (w.bbox.y0 + w.bbox.y1)/2;
+    if (!cur || Math.abs(yc - cur.y) > H*0.8){ cur = {y: yc, items: []}; lines.push(cur); }
+    cur.y = (cur.y*cur.items.length + yc)/(cur.items.length+1);
+    cur.items.push(w);
+  }
+  lines.forEach(l => l.items.sort((a,b)=>a.bbox.x0-b.bbox.x0));
+
+  const isName = t => /^[\u4e00-\u9fa5A-Za-z*]{2,8}$/.test(t) && /[\u4e00-\u9fa5]/.test(t);
+  const toText = l => l.items.map(i => i.text.trim());
+  const out = [];
+  for (let i = 0; i < lines.length; i++){
+    const toks = toText(lines[i]);
+    const nameIdx = toks.findIndex(t => isName(t));
+    if (nameIdx < 0) continue;
+    const name = toks[nameIdx].replace(/[^\u4e00-\u9fa5A-Za-z]/g,"");
+    if (name.length < 2) continue;
+    // 本行数字 + 下一行数字
+    const numsOf = arr => arr.map(t => t.replace(/,/g,"")).filter(t => /^-?\d+(\.\d+)?%?$/.test(t));
+    let nums = numsOf(toks.slice(nameIdx+1));
+    if (i+1 < lines.length){
+      const nxt = toText(lines[i+1]);
+      if (nxt.filter(t => isName(t)).length === 0) nums = nums.concat(numsOf(nxt));
+    }
+    // 分类：整数≥100 当股数；带 3 位小数当成本；带 2 位小数且较大当市值；其余当现价
+    const ints = [], decs = [];
+    nums.forEach(t => {
+      if (t.includes("%")) return;
+      const v = parseFloat(t);
+      if (!isFinite(v)) return;
+      if (Number.isInteger(v) && v >= 100) ints.push(v);
+      else if (!Number.isInteger(v)) decs.push(v);
+    });
+    const shares = ints.sort((a,b)=>b-a)[0] || "";
+    const costs = decs.filter(v => v >= 0.1 && v < 10000);
+    out.push({ name, code: "", shares, cost: costs.length ? costs[0] : "" });
+  }
+  return out;
+}
 
 /* ---------- 行情 + 指标 ---------- */
 const MAIN_RE=/^(600|601|603|605|000|001|002|003)/;
