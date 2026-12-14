@@ -77,6 +77,12 @@ td input{width:70px;padding:4px 6px;font-size:13px;text-align:right;border:1px s
 
   <div id="out"></div>
 
+
+  <div class="card hidden" id="discCard" style="font-size:12px;line-height:1.7;color:#8e8e93">
+    <b style="color:#3a3a3c">免责声明</b>：本页为个人量化研究工具，基于公开历史数据的统计与形态展示，
+    <b>仅供学习研究，不构成任何投资建议</b>。不推荐任何证券、不代客理财、不收取任何费用、不承诺收益。
+    持仓数据只在你的浏览器内计算，不上传服务器。股市有风险，投资需谨慎。
+  </div>
   <div class="card hidden" id="footNote">
     <div class="note">
       阶段判定规则：偏离 MA20 &gt;30% 且放量 → 出货；偏离 &gt;15% 且 5 日涨 &gt;10% → 拉升末段；
@@ -369,7 +375,7 @@ function render(list){
         <div><span>只数</span><b>${list.length}</b></div>
       </div>
     </div>${cards}`;
-  $("#footNote").classList.remove("hidden");
+  $("#footNote").classList.remove("hidden"); $("#discCard").classList.remove("hidden");
 }
 </script>
 </body>
