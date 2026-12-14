@@ -57,6 +57,10 @@ def main():
 
     tpl = Path(__file__).resolve().parent / "static" / "index.html"
     shutil.copyfile(tpl, out / "index.html")
+    # 复制静态资源（assets 目录）
+    src_assets = Path(__file__).resolve().parent / "static" / "assets"
+    if src_assets.is_dir():
+        shutil.copytree(src_assets, out / "assets", dirs_exist_ok=True)
     (out / ".nojekyll").write_text("", encoding="utf-8")
     size = (out / "data" / "latest.json").stat().st_size / 1024
     print(f"ok: {out}/index.html + data/latest.json ({size:.0f} KB, {time.time() - t0:.1f}s)")
