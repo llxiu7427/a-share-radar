@@ -170,61 +170,38 @@ $("#btnParse").onclick = async () => {
   const st = $("#ocrState"), btn = $("#btnParse");
   btn.disabled = true;
   const all = [];
-  let calls = 0;
+  let lastErr = "";
   for (let i = 0; i < files.length; i++){
     st.textContent = `识别第 ${i+1}/${files.length} 张…`;
-    const slices = await makeSlices(files[i]);
-    for (let k = 0; k < slices.length; k++){
-      st.textContent = `第 ${i+1}/${files.length} 张 · 分区 ${k+1}/${slices.length}…`;
-      try{
-        const r = await fetch(OCR_API, {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ image: slices[k] })
-        });
-        calls++;
-        const j = await r.json();
-        if (j.ok) all.push(...parseModelText(j.text));
-      }catch(e){ console.warn(e); }
-    }
+    try{
+      const dataURL = await shrink(files[i]);
+      const r = await fetch(OCR_API, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ image: dataURL })
+      });
+      const j = await r.json();
+      if (j.ok && j.rows && j.rows.length) all.push(...j.rows);
+      else if (j.ok) lastErr = "没识别出股票行";
+      else lastErr = (j.error || "接口错误") + " " + (j.detail ? JSON.stringify(j.detail).slice(0,120) : "");
+    }catch(e){ lastErr = e.message; }
   }
   const rows = mergeRows(all);
-  if (!rows.length){ st.textContent = "没识别出内容，可手动添加"; addRow(); }
-  else { st.textContent = `识别到 ${rows.length} 只（调用 ${calls} 次），请核对股数和成本`; fillTable(rows); }
+  if (!rows.length){ st.textContent = "识别失败：" + (lastErr || "没返回数据") + "（可手动添加）"; addRow(); }
+  else { st.textContent = `识别到 ${rows.length} 只，请核对股数和成本`; fillTable(rows); }
   $("#confirmCard").classList.remove("hidden");
   btn.disabled = false;
 };
 
-/* 一张图切成：整图 + 上半 + 下半（带重叠），分区识别更准 */
-function makeSlices(file){
-  return new Promise(res => {
-    const img = new Image();
-    img.onload = () => {
-      const regions = [
-        [0, 0, 1, 1],           // 整图（提供表头上下文）
-        [0, 0, 1, 0.56],        // 上半
-        [0, 0.44, 1, 1],        // 下半
-      ];
-      const maxW = 1100;
-      const out = regions.map(([x0,y0,x1,y1]) => {
-        const sx = x0*img.width, sy = y0*img.height;
-        const sw = (x1-x0)*img.width, sh = (y1-y0)*img.height;
-        const k = Math.min(1, maxW/sw);
-        const cv = document.createElement("canvas");
-        cv.width = Math.round(sw*k); cv.height = Math.round(sh*k);
-        cv.getContext("2d").drawImage(img, sx, sy, sw, sh, 0, 0, cv.width, cv.height);
-        return cv.toDataURL("image/jpeg", 0.9);
-      });
-      res(out);
-    };
-    img.onerror = () => res([]);
-    img.src = URL.createObjectURL(file);
-  });
-}
-
-/* 合并多次识别结果：按名称去重，优先保留 股数>=100 且 成本>0 的那条 */
+/* 合并多张图结果：按名称去重 */
 function mergeRows(list){
-  const norm = s => String(s).replace(/\s/g,"").replace(/[^\u4e00-\u9fa5A-Za-z]/g,"");
+  const BAD = new Set(["市值","盈亏","持仓","可用","成本","现价","总资产","浮动盈亏","总市值","可取",
+    "当日参考盈亏","买入","卖出","撤单","查询","首页","行情","自选","交易","资讯","理财",
+    "华宝证券","人民币账户","查看已清仓股票","持仓股","清仓","股票"]);
+  const norm = s => {
+    const t = String(s).replace(/\s/g,"").replace(/[^\u4e00-\u9fa5A-Za-z0-9]/g,"");
+    return BAD.has(t) || /^\d/.test(t) ? "" : t;
+  };
   const map = {};
   for (const r of list){
     const key = norm(r.name);
@@ -255,75 +232,30 @@ function shrink(file){
   });
 }
 
-/* 从模型返回的文字里抠出 JSON 数组 */
+/* 模型可能返回：数组 / JSON 字符串 / 带代码块的字符串 —— 统一成行 */
 function parseModelText(text){
-  if (!text) return [];
-  let t = String(text).replace(/```json|```/g, "").trim();
-  const i = t.indexOf("["), k = t.lastIndexOf("]");
-  if (i >= 0 && k > i) t = t.slice(i, k+1);
   let arr = [];
-  try { arr = JSON.parse(t); }
-  catch(e){
-    arr = [];
-    const re = /\{[^{}]*\}/g; let m;
-    while ((m = re.exec(t))) { try { arr.push(JSON.parse(m[0])); } catch(_){} }
+  if (Array.isArray(text)) {
+    arr = text;
+  } else if (text && typeof text === "object") {
+    arr = [text];
+  } else {
+    let t = String(text || "").replace(/```json|```/g, "").trim();
+    const i = t.indexOf("["), k = t.lastIndexOf("]");
+    if (i >= 0 && k > i) t = t.slice(i, k + 1);
+    try { arr = JSON.parse(t); } catch (e) {
+      arr = [];
+      const re = /\{[^{}]*\}/g; let m;
+      while ((m = re.exec(t))) { try { arr.push(JSON.parse(m[0])); } catch (_) {} }
+    }
   }
+  if (!Array.isArray(arr)) arr = [];
   return arr.map(x => ({
-    name: String(x.name || x.股票 || x.名称 || "").trim(),
+    name: String(x.name || x.名称 || x.股票 || "").trim(),
     code: String(x.code || "").trim(),
     shares: Number(x.shares || x.持仓 || x.股数 || 0) || "",
     cost: Number(x.cost || x.成本 || x.成本价 || 0) || ""
   })).filter(x => x.name);
-}
-
-/* 华宝版式：每只票两行
-   第1行：名称  盈亏  持仓  成本
-   第2行：市值  盈亏%  可用  现价
-   所以按 y 聚类成 line，再把 name-line 和下一行配对 */
-function parseLines(words){
-  const ws = words.filter(w => w.text && w.confidence > 40 && w.text.trim());
-  if (!ws.length) return [];
-  const H = ws.map(w => w.bbox.y1 - w.bbox.y0).sort((a,b)=>a-b)[Math.floor(ws.length/2)] || 22;
-  ws.sort((a,b) => (a.bbox.y0 + a.bbox.y1) - (b.bbox.y0 + b.bbox.y1));
-  const lines = []; let cur = null;
-  for (const w of ws){
-    const yc = (w.bbox.y0 + w.bbox.y1)/2;
-    if (!cur || Math.abs(yc - cur.y) > H*0.8){ cur = {y: yc, items: []}; lines.push(cur); }
-    cur.y = (cur.y*cur.items.length + yc)/(cur.items.length+1);
-    cur.items.push(w);
-  }
-  lines.forEach(l => l.items.sort((a,b)=>a.bbox.x0-b.bbox.x0));
-
-  const isName = t => /^[\u4e00-\u9fa5A-Za-z*]{2,8}$/.test(t) && /[\u4e00-\u9fa5]/.test(t);
-  const toText = l => l.items.map(i => i.text.trim());
-  const out = [];
-  for (let i = 0; i < lines.length; i++){
-    const toks = toText(lines[i]);
-    const nameIdx = toks.findIndex(t => isName(t));
-    if (nameIdx < 0) continue;
-    const name = toks[nameIdx].replace(/[^\u4e00-\u9fa5A-Za-z]/g,"");
-    if (name.length < 2) continue;
-    // 本行数字 + 下一行数字
-    const numsOf = arr => arr.map(t => t.replace(/,/g,"")).filter(t => /^-?\d+(\.\d+)?%?$/.test(t));
-    let nums = numsOf(toks.slice(nameIdx+1));
-    if (i+1 < lines.length){
-      const nxt = toText(lines[i+1]);
-      if (nxt.filter(t => isName(t)).length === 0) nums = nums.concat(numsOf(nxt));
-    }
-    // 分类：整数≥100 当股数；带 3 位小数当成本；带 2 位小数且较大当市值；其余当现价
-    const ints = [], decs = [];
-    nums.forEach(t => {
-      if (t.includes("%")) return;
-      const v = parseFloat(t);
-      if (!isFinite(v)) return;
-      if (Number.isInteger(v) && v >= 100) ints.push(v);
-      else if (!Number.isInteger(v)) decs.push(v);
-    });
-    const shares = ints.sort((a,b)=>b-a)[0] || "";
-    const costs = decs.filter(v => v >= 0.1 && v < 10000);
-    out.push({ name, code: "", shares, cost: costs.length ? costs[0] : "" });
-  }
-  return out;
 }
 
 /* ---------- 行情 + 指标 ---------- */
