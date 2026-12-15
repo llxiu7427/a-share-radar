@@ -51,6 +51,8 @@ def watch(db_path, limit=40):
         for code, name in names.items():
             if not str(code).startswith(MAIN_PREFIX):
                 continue
+            if "ST" in name or "退" in name:
+                continue
             b = _series(conn, code, 300)
             if len(b) < 120:
                 continue
@@ -95,6 +97,8 @@ def scan(db_path, min_amp=4.0, max_amp=8.0, box_days=10, box_max=12.0,
         out = []
         for code, name in names.items():
             if not str(code).startswith(MAIN_PREFIX):
+                continue
+            if "ST" in name or "退" in name:
                 continue
             b = _series(conn, code, 300)
             if len(b) < 120:
