@@ -301,8 +301,8 @@ footer { max-width: 1220px; margin: 14px auto 0; padding: 0 22px; color: var(--m
     <div class="card">
       <h2>鸿渐于陆 · 箱体突破（趋势票）</h2>
       <div class="hint" style="margin-bottom:10px">
-        条件：横盘10日（振幅&lt;12%）+ 放量突破 + 涨幅4~8%（不涨停）+ 量比1.3~2.5 + 均线多头 + 站上MA60。
-        <b>胜率低于基准，但收益右偏——抓的是「地铁设计」这种一步一个台阶的慢牛。</b>
+        条件：横盘10日（振幅&lt;12%）+ 放量突破 + 涨幅4~8%（不涨停）+ 量比1.3~2.5 + 均线多头 + 站上MA60 + <b>接近52周新高 + 低波动 + 市场宽度&gt;60%</b>。
+        <b>优化后：20日胜率 50.4%、均值 +2.19%（基准 48.1%/+0.41%）。收益右偏，靠少数大牛股拉高均值。</b>
       </div>
       <div class="hint" id="boHint">加载中…</div>
       <div class="tw" id="boTable"></div>
@@ -794,10 +794,17 @@ async function loadData(bust){
 
 function renderBreakout(bo){
   const hint=document.getElementById("boHint"), box=document.getElementById("boTable");
-  if(!bo || !bo.rows || !bo.rows.length){ hint.textContent=(bo&&bo.date?bo.date+" ":"")+"今天没有满足箱体突破条件的票"; box.innerHTML=""; return; }
-  hint.textContent=`${bo.date} · 命中 ${bo.rows.length} 只 · 止损位 = 箱体上沿`;
-  box.innerHTML=`<table><thead><tr><th>名称</th><th>代码</th><th>涨幅</th><th>量比</th><th>箱体幅度</th><th>偏离MA20</th><th>止损位</th></tr></thead><tbody>`
-    + bo.rows.map(r=>`<tr><td><b>${r.name}</b></td><td>${r.code}</td><td>${r.pct>0?"+":""}${r.pct}%</td><td>${r.vr}</td><td>${r.box}%</td><td>${r.dev20>0?"+":""}${r.dev20}%</td><td>${r.stop}</td></tr>`).join("")
+  if(!bo){ hint.textContent="数据未生成"; box.innerHTML=""; return; }
+  const bw = bo.breadth==null ? null : bo.breadth;
+  const gate = bw==null ? "" : (bw>=60 ? `✅ 宽度 ${bw}% ≥60% → 闸门开` : `⛔ 宽度 ${bw}% &lt;60% → 闸门关（暂停）`);
+  if(!bo.rows || !bo.rows.length){
+    hint.innerHTML=`${bo.date||""} · 命中 0 只 ${gate?"｜"+gate:""}`;
+    box.innerHTML=`<div class="pm-empty">今天没有满足「箱体突破」条件的票</div>`;
+    return;
+  }
+  hint.innerHTML=`${bo.date} · 命中 ${bo.rows.length} 只 ${gate?"｜"+gate:""}`;
+  box.innerHTML=`<table><thead><tr><th>名称</th><th>代码</th><th>涨幅</th><th>量比</th><th>箱体</th><th>偏离MA20</th><th>20日涨</th><th>距52周高</th><th>止损位</th></tr></thead><tbody>`
+    + bo.rows.map(r=>`<tr><td><b>${r.name}</b></td><td>${r.code}</td><td>${r.pct>0?"+":""}${r.pct}%</td><td>${r.vr}</td><td>${r.box}%</td><td>${r.dev20>0?"+":""}${r.dev20}%</td><td>${r.r20>0?"+":""}${r.r20}%</td><td>${r.hi52d}%</td><td>${r.stop}</td></tr>`).join("")
     + `</tbody></table>`;
 }
 
