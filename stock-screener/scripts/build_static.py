@@ -16,7 +16,7 @@ from pathlib import Path
 BASE = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(BASE))
 
-from backend import config, pools, purple, radar, watch  # noqa: E402
+from backend import breakout, config, pools, purple, radar, watch  # noqa: E402
 
 os.environ.setdefault("SECTORS_OFFLINE", "1")   # 构建只用仓库里的板块快照，不联网抓东财
 
@@ -39,6 +39,7 @@ def main():
     pp = purple.scan(config.DB_PATH)
     wg = watch.scan(config.DB_PATH)
     wg2 = watch.scan(config.DB_PATH, "semi")
+    bo = breakout.scan(config.DB_PATH)
 
     payload = {
         "generated_at": time.strftime("%Y-%m-%d %H:%M"),
@@ -51,6 +52,7 @@ def main():
         "purple": pp,
         "watch": wg,
         "watch_semi": wg2,
+        "breakout": bo,
     }
     with open(out / "data" / "latest.json", "w", encoding="utf-8") as fp:
         json.dump(payload, fp, ensure_ascii=False, separators=(",", ":"))

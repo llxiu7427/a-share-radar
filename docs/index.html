@@ -234,6 +234,7 @@ footer { max-width: 1220px; margin: 14px auto 0; padding: 0 22px; color: var(--m
     <button class="tab on" data-pane="paneDragon">🐉 见龙在田</button>
     <button class="tab" data-pane="panePurple">🟣 紫气东来</button>
     <button class="tab" data-pane="paneFeilong">🐲 飞龙在天</button>
+    <button class="tab" data-pane="paneBreakout">🕊️ 鸿渐于陆</button>
   </div>
 
   <section id="paneDragon" style="display:flex;flex-direction:column;gap:14px">
@@ -295,6 +296,18 @@ footer { max-width: 1220px; margin: 14px auto 0; padding: 0 22px; color: var(--m
     </div>
   </section>
 
+
+  <section id="paneBreakout" class="hidden" style="display:flex;flex-direction:column;gap:14px">
+    <div class="card">
+      <h2>鸿渐于陆 · 箱体突破（趋势票）</h2>
+      <div class="hint" style="margin-bottom:10px">
+        条件：横盘10日（振幅&lt;12%）+ 放量突破 + 涨幅4~8%（不涨停）+ 量比1.3~2.5 + 均线多头 + 站上MA60。
+        <b>胜率低于基准，但收益右偏——抓的是「地铁设计」这种一步一个台阶的慢牛。</b>
+      </div>
+      <div class="hint" id="boHint">加载中…</div>
+      <div class="tw" id="boTable"></div>
+    </div>
+  </section>
   <section id="paneFeilong" class="hidden" style="display:flex;flex-direction:column;gap:14px">
     <div class="card">
       <h2>飞龙在天 · 连板观察池（二进三以上）</h2>
@@ -336,7 +349,7 @@ const passCount=(v)=>(v.premium>=3?1:0)+(v.keep>=40?1:0)+(v.mid_ok?1:0);
 
 document.querySelectorAll(".tab").forEach(t=>t.addEventListener("click",()=>{
   document.querySelectorAll(".tab").forEach(x=>x.classList.toggle("on",x===t));
-  ["paneDragon","panePurple","paneFeilong"].forEach(id=>{
+  ["paneDragon","panePurple","paneFeilong","paneBreakout"].forEach(id=>{
     const el=$(id); if(el) el.classList.toggle("hidden",t.dataset.pane!==id);
   });
 }));
@@ -344,7 +357,7 @@ const q=new URLSearchParams(location.search);
 if(q.get("tab")==="purple"){document.querySelectorAll(".tab").forEach(x=>x.classList.toggle("on",x.dataset.pane==="panePurple"));
   $("paneDragon").classList.add("hidden");$("panePurple").classList.remove("hidden");}
 if(q.get("tab")==="feilong"){document.querySelectorAll(".tab").forEach(x=>x.classList.toggle("on",x.dataset.pane==="paneFeilong"));
-  ["paneDragon","panePurple","paneFeilong"].forEach(id=>$(id).classList.toggle("hidden",id!=="paneFeilong"));}
+  ["paneDragon","panePurple","paneFeilong","paneBreakout"].forEach(id=>$(id).classList.toggle("hidden",id!=="paneFeilong"));}
 
 function membersHtml(r){
   const list=(r.members||[]).slice(0,20);
@@ -778,6 +791,16 @@ async function loadData(bust){
   }
 }
 
+
+function renderBreakout(bo){
+  const hint=document.getElementById("boHint"), box=document.getElementById("boTable");
+  if(!bo || !bo.rows || !bo.rows.length){ hint.textContent=(bo&&bo.date?bo.date+" ":"")+"今天没有满足箱体突破条件的票"; box.innerHTML=""; return; }
+  hint.textContent=`${bo.date} · 命中 ${bo.rows.length} 只 · 止损位 = 箱体上沿`;
+  box.innerHTML=`<table><thead><tr><th>名称</th><th>代码</th><th>涨幅</th><th>量比</th><th>箱体幅度</th><th>偏离MA20</th><th>止损位</th></tr></thead><tbody>`
+    + bo.rows.map(r=>`<tr><td><b>${r.name}</b></td><td>${r.code}</td><td>${r.pct>0?"+":""}${r.pct}%</td><td>${r.vr}</td><td>${r.box}%</td><td>${r.dev20>0?"+":""}${r.dev20}%</td><td>${r.stop}</td></tr>`).join("")
+    + `</tbody></table>`;
+}
+
 function renderAll(d){
   DATA=d;
   $("meta").textContent=`交易日 ${d.trade_date} · 消息级别 ${d.msg} · 生成于 ${d.generated_at}`;
@@ -791,6 +814,7 @@ function renderAll(d){
   renderAction(d);
   loadBoardPool();
   renderPurple(d.purple);
+  renderBreakout(d.breakout);
   if(new URLSearchParams(location.search).get("live")==="1") setTimeout(liveVerify,200);
 }
 
