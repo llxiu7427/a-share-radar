@@ -35,6 +35,11 @@ jobs:
         working-directory: stock-screener
         run: python3 -m backend.sync_cli
 
+      - name: 采集机构/资金/业绩数据（失败不影响构建）
+        working-directory: stock-screener
+        continue-on-error: true
+        run: python3 scripts/collect_inst.py 15
+
       - name: 生成静态站
         working-directory: stock-screener
         run: python3 scripts/build_static.py --out ../docs

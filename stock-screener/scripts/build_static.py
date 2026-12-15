@@ -41,6 +41,19 @@ def main():
     wg2 = watch.scan(config.DB_PATH, "semi")
     bo = breakout.scan(config.DB_PATH)
     bo["watch"] = breakout.watch(config.DB_PATH)["rows"]
+    # 机构/资金/业绩基因
+    try:
+        inst = json.loads((out / "data" / "inst.json").read_text(encoding="utf-8"))
+        org, mg, fc = inst.get("org", {}), inst.get("margin", {}), inst.get("forecast", {})
+        for r in bo["rows"] + bo["watch"]:
+            c = r["code"]
+            r["org"] = (org.get(c) or {}).get("net")
+            r["orgd"] = (org.get(c) or {}).get("days")
+            r["margin"] = mg.get(c)
+            r["fc"] = (fc.get(c) or {}).get("type", "")
+            r["fcamp"] = (fc.get(c) or {}).get("amp", "")
+    except Exception:                                        # noqa: BLE001
+        pass
 
     payload = {
         "generated_at": time.strftime("%Y-%m-%d %H:%M"),

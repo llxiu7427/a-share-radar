@@ -802,15 +802,20 @@ function renderBreakout(bo){
     hint.innerHTML=(bo.date||"")+" · 信号 0 只"+(gate?"｜"+gate:"")+(w.length?(" ｜ 观察池 "+w.length+" 只"):"");
     box.innerHTML = w.length ? (
       `<div class="hint" style="margin:6px 0 8px">⛔ 闸门关（宽度不足），下面是<b>逆势强势股观察池</b>（不是信号，仅供参考）</div>
-       <table><thead><tr><th>名称</th><th>代码</th><th>涨幅</th><th>20日涨</th><th>距52周高</th><th>偏离MA20</th></tr></thead><tbody>`
-      + w.map(r=>`<tr><td><b>${r.name}</b></td><td>${r.code}</td><td>${r.pct>0?"+":""}${r.pct}%</td><td>${r.r20>0?"+":""}${r.r20}%</td><td>${r.hi52d}%</td><td>${r.dev20>0?"+":""}${r.dev20}%</td></tr>`).join("")
+       <table><thead><tr><th>名称</th><th>代码</th><th>涨幅</th><th>20日涨</th><th>距52周高</th><th>偏离MA20</th><th>机构净买</th><th>融资占比</th><th>业绩</th></tr></thead><tbody>`
+      + w.map(r=>`<tr><td><b>${r.name}</b></td><td>${r.code}</td><td>${r.pct>0?"+":""}${r.pct}%</td><td>${r.r20>0?"+":""}${r.r20}%</td><td>${r.hi52d}%</td><td>${r.dev20>0?"+":""}${r.dev20}%</td>
+        <td>${r.org==null?"—":(r.org>0?"+":"")+r.org+"万"}</td><td>${r.margin==null?"—":r.margin+"%"}</td><td>${r.fc||"—"}</td></tr>`).join("")
       + `</tbody></table>`
     ) : `<div class="pm-empty">今天没有满足「箱体突破」条件的票</div>`;
     return;
   }
   hint.innerHTML=`${bo.date} · 命中 ${bo.rows.length} 只 ${gate?"｜"+gate:""}`;
-  box.innerHTML=`<table><thead><tr><th>名称</th><th>代码</th><th>涨幅</th><th>量比</th><th>箱体</th><th>偏离MA20</th><th>20日涨</th><th>距52周高</th><th>止损位</th></tr></thead><tbody>`
-    + bo.rows.map(r=>`<tr><td><b>${r.name}</b></td><td>${r.code}</td><td>${r.pct>0?"+":""}${r.pct}%</td><td>${r.vr}</td><td>${r.box}%</td><td>${r.dev20>0?"+":""}${r.dev20}%</td><td>${r.r20>0?"+":""}${r.r20}%</td><td>${r.hi52d}%</td><td>${r.stop}</td></tr>`).join("")
+  box.innerHTML=`<table><thead><tr><th>名称</th><th>代码</th><th>涨幅</th><th>量比</th><th>箱体</th><th>偏离MA20</th><th>20日涨</th><th>距52周高</th><th>机构净买</th><th>融资占比</th><th>业绩</th><th>止损位</th></tr></thead><tbody>`
+    + bo.rows.map(r=>`<tr><td><b>${r.name}</b></td><td>${r.code}</td><td>${r.pct>0?"+":""}${r.pct}%</td><td>${r.vr}</td><td>${r.box}%</td><td>${r.dev20>0?"+":""}${r.dev20}%</td><td>${r.r20>0?"+":""}${r.r20}%</td><td>${r.hi52d}%</td>
+      <td>${r.org==null?"—":(r.org>0?"+":"")+r.org+"万"}</td>
+      <td>${r.margin==null?"—":r.margin+"%"}</td>
+      <td>${r.fc||"—"}</td>
+      <td>${r.stop}</td></tr>`).join("")
     + `</tbody></table>`;
 }
 
