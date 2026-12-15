@@ -132,6 +132,8 @@ if (localStorage.getItem("pwOk")==="1") {
 
 
 let files = [];
+let INST = {};
+(async()=>{ try{ const r=await fetch("data/inst.json"); INST=await r.json(); }catch(e){} })();
 loadNames().catch(()=>{});
 
 $("#file").onchange = e => {
@@ -414,6 +416,11 @@ function render(list){
         <span>量比 <b>${r.vr.toFixed(2)}</b></span>
         <span>5日 <b>${r.r5.toFixed(1)}%</b></span>
         <span>位置 <b>${r.pos.toFixed(0)}%</b></span>
+      </div>
+      <div class="meta">
+        <span>机构净买 <b>${INST.org && INST.org[r.code] ? ((INST.org[r.code].net>0?"+":"")+INST.org[r.code].net+"万") : "—"}</b></span>
+        <span>融资占比 <b>${INST.margin && INST.margin[r.code]!=null ? INST.margin[r.code]+"%" : "—"}</b></span>
+        <span>业绩 <b>${INST.forecast && INST.forecast[r.code] ? (INST.forecast[r.code].type||"—") : "—"}</b></span>
       </div>
       <div class="act">${actText}</div>
     </div>`;
