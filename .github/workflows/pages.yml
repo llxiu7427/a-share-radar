@@ -7,7 +7,7 @@ on:
   workflow_dispatch: {}
 
 permissions:
-  contents: read
+  contents: write
   pages: write
   id-token: write
 
@@ -40,9 +40,23 @@ jobs:
         continue-on-error: true
         run: python3 scripts/collect_inst.py 15
 
+      - name: 石渐于陆 实盘记录（追加 + 回填后续涨跌）
+        working-directory: stock-screener
+        continue-on-error: true
+        run: python3 scripts/track_breakout.py
+
       - name: 生成静态站
         working-directory: stock-screener
         run: python3 scripts/build_static.py --out ../docs
+
+      - name: 提交实盘记录
+        run: |
+          git config user.name "purple-ai-bot"
+          git config user.email "bot@users.noreply.github.com"
+          git add "鸿渐于陆-实盘记录.csv" || true
+          git diff --cached --quiet && echo "无新增" && exit 0
+          git commit -m "鸿渐于陆实盘记录 $(date -u +%F)"
+          git push
 
       - uses: actions/upload-pages-artifact@v3
         with:
