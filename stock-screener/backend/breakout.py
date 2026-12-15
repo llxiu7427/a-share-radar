@@ -40,6 +40,51 @@ def _market_breadth(conn):
     return ok / len(rows) * 100
 
 
+def watch(db_path, limit=40):
+    """观察池（不看宽度闸门）：多头 + 站上MA60 + 相对强度高 + 温和上涨。
+    用于弱势市场里找「逆势慢牛」，**只作观察、不是信号**。"""
+    conn = sqlite3.connect(db_path)
+    try:
+        names = dict(conn.execute("SELECT code, name FROM names").fetchall())
+        latest = conn.execute("SELECT MAX(date) FROM daily").fetchone()[0]
+        rows = []
+        for code, name in names.items():
+            if not str(code).startswith(MAIN_PREFIX):
+                continue
+            b = _series(conn, code, 300)
+            if len(b) < 120:
+                continue
+            cl = [x[4] for x in b]; hi = [x[2] for x in b]; lo = [x[3] for x in b]; vo = [x[5] for x in b]
+            close = cl[-1]
+            if close <= 0:
+                continue
+            pct = (close / cl[-2] - 1) * 100 if cl[-2] else 0
+            if not (0 < pct <= 9):
+                continue
+            ma5 = sum(cl[-5:]) / 5; ma10 = sum(cl[-10:]) / 10
+            ma20 = sum(cl[-20:]) / 20; ma60 = sum(cl[-60:]) / 60
+            if not (ma5 > ma10 > ma20 > ma60) or close <= ma60:
+                continue
+            r20 = (close / cl[-21] - 1) * 100 if len(cl) > 21 else 0
+            if r20 < 10:
+                continue
+            v20 = sum(vo[-21:-1]) / 20
+            vr = vo[-1] / v20 if v20 else 0
+            if vr > 3:
+                continue
+            hi52 = max(hi[-250:]) if len(hi) >= 250 else max(hi)
+            if close < hi52 * 0.85:
+                continue
+            rows.append({"code": code, "name": name, "pct": round(pct, 2), "vr": round(vr, 2),
+                         "r20": round(r20, 1), "hi52d": round((close / hi52 - 1) * 100, 1),
+                         "dev20": round((close / ma20 - 1) * 100, 1),
+                         "close": round(close, 2), "ma20": round(ma20, 2)})
+        rows.sort(key=lambda r: (-r["r20"], -r["pct"]))
+        return {"date": latest, "rows": rows[:limit]}
+    finally:
+        conn.close()
+
+
 def scan(db_path, min_amp=4.0, max_amp=8.0, box_days=10, box_max=12.0,
          vr_min=1.3, vr_max=2.5, breadth_min=60.0, limit=60):
     conn = sqlite3.connect(db_path)
@@ -94,8 +139,6 @@ def scan(db_path, min_amp=4.0, max_amp=8.0, box_days=10, box_max=12.0,
             std = (sum((x - mean) ** 2 for x in rets) / max(1, len(rets) - 1)) ** 0.5
             if std > 2.5:
                 continue
-            if breadth < breadth_min:
-                continue
             out.append({
                 "code": code, "name": name,
                 "pct": round(pct, 2), "vr": round(vr, 2), "box": round(box_r, 1),
@@ -106,6 +149,9 @@ def scan(db_path, min_amp=4.0, max_amp=8.0, box_days=10, box_max=12.0,
                 "hi52d": round((close / hi52 - 1) * 100, 1),
             })
         out.sort(key=lambda r: (-r["r20"], -r["vr"]))
-        return {"date": latest, "breadth": round(breadth, 1), "rows": out[:limit]}
+        gate = breadth >= breadth_min
+        return {"date": latest, "breadth": round(breadth, 1),
+                "gate": gate, "rows": out[:limit] if gate else [],
+                "watch": [] if gate else out[:limit]}
     finally:
         conn.close()

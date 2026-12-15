@@ -40,6 +40,7 @@ def main():
     wg = watch.scan(config.DB_PATH)
     wg2 = watch.scan(config.DB_PATH, "semi")
     bo = breakout.scan(config.DB_PATH)
+    bo["watch"] = breakout.watch(config.DB_PATH)["rows"]
 
     payload = {
         "generated_at": time.strftime("%Y-%m-%d %H:%M"),
