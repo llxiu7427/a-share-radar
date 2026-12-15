@@ -76,23 +76,21 @@ def margin():
 
 
 def forecasts():
-    """最新业绩预告"""
+    """最新业绩预告（从历史文件里取每只票最新一条，覆盖更全）"""
+    import pandas as pd
+    path = Path(__file__).resolve().parent.parent / "data" / "forecast_hist.csv"
+    if not path.exists():
+        return {}
+    fc = pd.read_csv(path, dtype={"code": str})
+    fc["notice_date"] = pd.to_datetime(fc["notice_date"])
+    fc = fc.sort_values("notice_date").groupby("code").tail(1)
+    cutoff = pd.Timestamp.today() - pd.Timedelta(days=400)
     out = {}
-    for page in range(1, 6):
-        rows = get({"reportName": "RPT_PUBLIC_OP_NEWPREDICT", "columns": "ALL",
-                    "filter": "(IS_LATEST=\"T\")", "pageNumber": page, "pageSize": 500,
-                    "sortColumns": "NOTICE_DATE", "sortTypes": -1})
-        if not rows:
-            break
-        for x in rows:
-            c = str(x.get("SECURITY_CODE", ""))
-            out[c] = {
-                "type": x.get("PREDICT_TYPE") or "",
-                "amp": x.get("ADD_AMP_UPPER") or "",
-                "date": str(x.get("NOTICE_DATE") or "")[:10],
-            }
-        if len(rows) < 500:
-            break
+    for _, x in fc.iterrows():
+        if x["notice_date"] < cutoff:
+            continue
+        out[str(x["code"])] = {"type": x["type"] or "", "amp": x["amp"] if pd.notna(x["amp"]) else "",
+                               "date": x["notice_date"].strftime("%Y-%m-%d")}
     return out
 
 

@@ -54,6 +54,12 @@ def main():
             r["fcamp"] = (fc.get(c) or {}).get("amp", "")
     except Exception:                                        # noqa: BLE001
         pass
+    # 业绩预增 + 趋势 的"质优观察池"
+    try:
+        good = {"预增", "略增", "扭亏", "续盈"}
+        bo["quality"] = [r for r in bo["watch"] if r.get("fc") in good]
+    except Exception:                                        # noqa: BLE001
+        bo["quality"] = []
 
     payload = {
         "generated_at": time.strftime("%Y-%m-%d %H:%M"),

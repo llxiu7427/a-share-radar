@@ -806,6 +806,11 @@ function renderBreakout(bo){
       + w.map(r=>`<tr><td><b>${r.name}</b></td><td>${r.code}</td><td>${r.pct>0?"+":""}${r.pct}%</td><td>${r.r20>0?"+":""}${r.r20}%</td><td>${r.hi52d}%</td><td>${r.dev20>0?"+":""}${r.dev20}%</td>
         <td>${r.org==null?"—":(r.org>0?"+":"")+r.org+"万"}</td><td>${r.margin==null?"—":r.margin+"%"}</td><td>${r.fc||"—"}</td></tr>`).join("")
       + `</tbody></table>`
+      + (bo.quality && bo.quality.length ? (
+        `<div class="hint" style="margin:12px 0 8px">⭐ <b>业绩预增 + 趋势</b>（观察池里业绩预告为预增/略增/扭亏的）</div>
+         <table><thead><tr><th>名称</th><th>代码</th><th>20日涨</th><th>业绩</th><th>机构净买</th><th>融资占比</th></tr></thead><tbody>`
+        + bo.quality.map(r=>`<tr><td><b>${r.name}</b></td><td>${r.code}</td><td>${r.r20>0?"+":""}${r.r20}%</td><td>${r.fc}${r.fcamp?(" "+r.fcamp+"%"):""}</td><td>${r.org==null?"—":(r.org>0?"+":"")+r.org+"万"}</td><td>${r.margin==null?"—":r.margin+"%"}</td></tr>`).join("")
+        + `</tbody></table>`) : "")
     ) : `<div class="pm-empty">今天没有满足「箱体突破」条件的票</div>`;
     return;
   }
